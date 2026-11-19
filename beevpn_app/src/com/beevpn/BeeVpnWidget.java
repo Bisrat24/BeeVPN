@@ -55,14 +55,14 @@ public class BeeVpnWidget extends AppWidgetProvider {
                         ? R.drawable.widget_dot_gold : R.drawable.widget_dot_green)
                 : (connecting ? R.drawable.widget_dot_gold : R.drawable.widget_dot_red);
         views.setInt(R.id.widget_status_dot, "setBackgroundResource", dotRes);
-        views.setTextViewText(R.id.widget_down_speed, "↓ " + BeeVpnService.formatSpeed(rxSpeed));
-        views.setTextViewText(R.id.widget_up_speed, "↑ " + BeeVpnService.formatSpeed(txSpeed));
+        views.setTextViewText(R.id.widget_down_speed, "DL " + BeeVpnService.formatSpeed(rxSpeed));
+        views.setTextViewText(R.id.widget_up_speed, "UL " + BeeVpnService.formatSpeed(txSpeed));
         if (latency > 0) {
             int color = latency < 90 ? 0xFF10B981 : (latency < 190 ? 0xFFFBBF24 : 0xFFEF4444);
             views.setTextViewText(R.id.widget_latency, latency + " ms");
             views.setTextColor(R.id.widget_latency, color);
         } else {
-            views.setTextViewText(R.id.widget_latency, "○ Idle");
+            views.setTextViewText(R.id.widget_latency, "Idle");
             views.setTextColor(R.id.widget_latency, 0xFF94A3B8);
         }
 

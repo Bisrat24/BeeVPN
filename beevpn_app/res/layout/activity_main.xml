@@ -232,7 +232,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="3dp"
-                            android:text="↓ 0.0 KB/s"
+                            android:text="DL 0.0 KB/s"
                             android:textColor="@color/bee_gold"
                             android:textSize="11sp"
                             android:textStyle="bold" />
@@ -263,7 +263,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="3dp"
-                            android:text="↑ 0.0 KB/s"
+                            android:text="UL 0.0 KB/s"
                             android:textColor="@color/text_white"
                             android:textSize="11sp"
                             android:textStyle="bold" />
@@ -294,7 +294,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="3dp"
-                            android:text="○ Idle"
+                            android:text="Idle"
                             android:textColor="@color/text_dim"
                             android:textSize="11sp"
                             android:textStyle="bold" />

@@ -103,7 +103,7 @@
             android:layout_width="28dp"
             android:layout_height="28dp"
             android:gravity="center"
-            android:text="✕"
+            android:text="X"
             android:textColor="@color/text_gray"
             android:textSize="13sp"
             android:visibility="gone" />

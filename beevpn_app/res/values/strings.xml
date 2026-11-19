@@ -24,7 +24,7 @@
     <string name="label_exit_region">EXIT REGION:</string>
     <string name="label_protocol">PROTOCOL:</string>
     <string name="change">CHANGE ›</string>
-    <string name="logs_title">📜 LIVE CONNECTION LOGS</string>
+    <string name="logs_title">LIVE CONNECTION LOGS</string>
 
     <!-- v1.7.1 additions -->
     <string name="copy_info">COPY INFO</string>

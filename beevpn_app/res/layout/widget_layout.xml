@@ -22,7 +22,7 @@
         android:layout_marginStart="8dp"
         android:layout_weight="1"
         android:lines="1"
-        android:text="↓ 0.0 KB/s"
+        android:text="DL 0.0 KB/s"
         android:textColor="#FBBF24"
         android:textSize="11sp"
         android:textStyle="bold" />
@@ -33,7 +33,7 @@
         android:layout_height="wrap_content"
         android:layout_weight="1"
         android:lines="1"
-        android:text="↑ 0.0 KB/s"
+        android:text="UL 0.0 KB/s"
         android:textColor="#F8FAFC"
         android:textSize="11sp"
         android:textStyle="bold" />
@@ -43,7 +43,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:lines="1"
-        android:text="○ Idle"
+        android:text="Idle"
         android:textColor="#94A3B8"
         android:textSize="11sp"
         android:textStyle="bold" />

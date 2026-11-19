@@ -291,8 +291,8 @@ public class MainActivity extends Activity {
             long mins = (durationSec % 3600) / 60;
             long secs = durationSec % 60;
             setText(mTvDuration, String.format(Locale.US, "%02d:%02d:%02d", hrs, mins, secs));
-            setText(mTvDownloadSpeed, "↓ " + BeeVpnService.formatSpeed(rxSpeed));
-            setText(mTvUploadSpeed, "↑ " + BeeVpnService.formatSpeed(txSpeed));
+            setText(mTvDownloadSpeed, "DL " + BeeVpnService.formatSpeed(rxSpeed));
+            setText(mTvUploadSpeed, "UL " + BeeVpnService.formatSpeed(txSpeed));
             setLatency(latency);
             setModeEnabled(false);
         } else if (isConnecting) {
@@ -304,9 +304,9 @@ public class MainActivity extends Activity {
                     resolveColor(R.color.bee_gold));
             setText(mTvHint, "Negotiating handshake with server fleet...");
             setText(mTvDuration, "00:00:00");
-            setText(mTvDownloadSpeed, "↓ 0.0 KB/s");
-            setText(mTvUploadSpeed, "↑ 0.0 KB/s");
-            setText(mTvLatency, "○ Probing", resolveColor(R.color.bee_gold));
+            setText(mTvDownloadSpeed, "DL 0.0 KB/s");
+            setText(mTvUploadSpeed, "UL 0.0 KB/s");
+            setText(mTvLatency, "Probing", resolveColor(R.color.bee_gold));
             setModeEnabled(false);
         } else {
             stopConnectPulse();
@@ -318,9 +318,9 @@ public class MainActivity extends Activity {
             setText(mTvConnectionState, "DISCONNECTED", resolveColor(R.color.text_dim));
             setText(mTvHint, getString(R.string.protection_idle));
             setText(mTvDuration, "00:00:00");
-            setText(mTvDownloadSpeed, "↓ 0.0 KB/s");
-            setText(mTvUploadSpeed, "↑ 0.0 KB/s");
-            setText(mTvLatency, "○ Idle", resolveColor(R.color.text_dim));
+            setText(mTvDownloadSpeed, "DL 0.0 KB/s");
+            setText(mTvUploadSpeed, "UL 0.0 KB/s");
+            setText(mTvLatency, "Idle", resolveColor(R.color.text_dim));
             setModeEnabled(true);
         }
         updateProtectionScope();
@@ -359,17 +359,17 @@ public class MainActivity extends Activity {
         if (mTvLatency == null) return;
         if (latency > 0) {
             if (latency < 90) {
-                mTvLatency.setText("● " + latency + " ms (Fast)");
+                mTvLatency.setText(latency + " ms Fast");
                 mTvLatency.setTextColor(resolveColor(R.color.status_connected));
             } else if (latency < 190) {
-                mTvLatency.setText("● " + latency + " ms (Good)");
+                mTvLatency.setText(latency + " ms Good");
                 mTvLatency.setTextColor(resolveColor(R.color.bee_gold));
             } else {
-                mTvLatency.setText("● " + latency + " ms (Slow)");
+                mTvLatency.setText(latency + " ms Slow");
                 mTvLatency.setTextColor(resolveColor(R.color.status_disconnected));
             }
         } else {
-            mTvLatency.setText("○ Measuring");
+            mTvLatency.setText("Measuring");
             mTvLatency.setTextColor(resolveColor(R.color.text_dim));
         }
     }

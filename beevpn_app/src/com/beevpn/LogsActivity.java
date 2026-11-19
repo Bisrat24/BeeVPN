@@ -57,8 +57,8 @@ public class LogsActivity extends Activity {
             } else if (BeeVpnService.ACTION_STATUS_UPDATE.equals(action)) {
                 long rxBytes = intent.getLongExtra(BeeVpnService.EXTRA_RX_BYTES, 0);
                 long txBytes = intent.getLongExtra(BeeVpnService.EXTRA_TX_BYTES, 0);
-                setText(mTvDownload, "↓ " + BeeVpnService.formatBytes(rxBytes));
-                setText(mTvUpload, "↑ " + BeeVpnService.formatBytes(txBytes));
+                setText(mTvDownload, "DL " + BeeVpnService.formatBytes(rxBytes));
+                setText(mTvUpload, "UL " + BeeVpnService.formatBytes(txBytes));
                 int latency = intent.getIntExtra(BeeVpnService.EXTRA_LATENCY, -1);
                 if (mSparkline != null && latency > 0) mSparkline.addSample(latency);
                 updateServerInfo(intent.getIntExtra(BeeVpnService.EXTRA_ACTIVE_MODE,

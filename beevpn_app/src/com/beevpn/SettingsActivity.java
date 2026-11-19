@@ -633,7 +633,7 @@ public class SettingsActivity extends Activity {
                 if (app.selected) totalSelected++;
             }
             if (tvSelectionCount != null) {
-                tvSelectionCount.setText(totalUser + " User Apps • " + totalSystem + " System • " + totalSelected + " Selected");
+                tvSelectionCount.setText(totalUser + " User Apps | " + totalSystem + " System | " + totalSelected + " Selected");
             }
             if (btnTabUser != null) btnTabUser.setText("User (" + totalUser + ")");
             if (btnTabSystem != null) btnTabSystem.setText("System (" + totalSystem + ")");

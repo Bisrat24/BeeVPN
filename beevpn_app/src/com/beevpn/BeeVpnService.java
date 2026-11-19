@@ -1304,7 +1304,7 @@ public class BeeVpnService extends VpnService {
                 broadcastStatus(sIsRunning, sIsConnecting, mLastStatusMsg);
                 if (sIsRunning) {
                     String prefix = sCurrentMode == MODE_PSIPHON ? "Protected" : "DNS Only";
-                    String stats = prefix + " • ↓ " + formatBytes(mRxBytes.get()) + " (" + formatSpeed(mRxSpeedBps) + ")";
+                    String stats = prefix + " | DL " + formatBytes(mRxBytes.get()) + " (" + formatSpeed(mRxSpeedBps) + ")";
                     updateNotification("BeeVPN Connected", stats);
                 }
                 mHandler.postDelayed(this, 1000);
