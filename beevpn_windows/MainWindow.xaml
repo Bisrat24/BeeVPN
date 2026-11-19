@@ -353,55 +353,41 @@
                         <RadioButton x:Name="rbFullTunnel" GroupName="TunnelMode" Content="Route all apps that use the system proxy (Default)" Foreground="#FFFFFF" FontSize="11" Margin="0,0,0,6" Checked="RbTunnelMode_Changed"/>
                         <RadioButton x:Name="rbSplitTunnel" GroupName="TunnelMode" Content="Route specific apps only (Split Tunnel)" Foreground="#FFFFFF" FontSize="11" Margin="0,0,0,10" Checked="RbTunnelMode_Changed"/>
 
-                        <!-- Split Tunnel Panel with 1-Click Launchers -->
+                        <!-- Split Tunnel App Picker -->
                         <Border x:Name="panelSplitApps" Background="#1A1A1A" BorderBrush="#262626" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,0,0,12">
                             <StackPanel>
-                                <TextBlock Text="SELECT / LAUNCH APP VIA VPN:" Foreground="#AAAAAA" FontSize="9" FontWeight="Bold" Margin="0,0,0,8"/>
+                                <TextBlock Text="APPS ROUTED THROUGH BEEVPN" Foreground="#AAAAAA" FontSize="9" FontWeight="Bold" Margin="0,0,0,6"/>
+                                <TextBlock Text="Routing is applied when BeeVPN launches an app. Already-running apps are not rerouted; apps that ignore proxy settings are not covered." Foreground="#777777" FontSize="9" TextWrapping="Wrap" Margin="0,0,0,8"/>
 
-                                <!-- Telegram -->
                                 <Grid Margin="0,0,0,6">
-                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                        <TextBlock Text="✈️" FontSize="13" Margin="0,0,8,0"/>
-                                        <TextBlock Text="Telegram Desktop" Foreground="#FFFFFF" FontSize="11" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                    <Button Content="Route Telegram" HorizontalAlignment="Right" Background="#262626" Foreground="#FFB800" BorderBrush="#3A3A3A" BorderThickness="1" Padding="8,3" FontSize="10" FontWeight="Bold" Cursor="Hand" Click="BtnRouteTelegram_Click"/>
+                                    <TextBox x:Name="txtAppSearch" Margin="0,0,72,0" Background="#111111" Foreground="#FFFFFF" BorderBrush="#333333" FontSize="10" Height="24" VerticalContentAlignment="Center" Padding="4,0" TextChanged="AppSearch_TextChanged" AutomationProperties.Name="Search installed apps"/>
+                                    <Button Content="Browse..." HorizontalAlignment="Right" Background="#262626" Foreground="#CCCCCC" BorderBrush="#3A3A3A" BorderThickness="1" Padding="6,2" FontSize="9" Cursor="Hand" Click="BtnBrowseCustomApp_Click" AutomationProperties.Name="Add an executable"/>
                                 </Grid>
 
-                                <!-- Chrome -->
-                                <Grid Margin="0,0,0,6">
-                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                        <TextBlock Text="🌐" FontSize="13" Margin="0,0,8,0"/>
-                                        <TextBlock Text="Google Chrome" Foreground="#FFFFFF" FontSize="11" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                    <Button Content="Launch Isolated" HorizontalAlignment="Right" Background="#262626" Foreground="#FFB800" BorderBrush="#3A3A3A" BorderThickness="1" Padding="8,3" FontSize="10" FontWeight="Bold" Cursor="Hand" Click="BtnLaunchChrome_Click"/>
-                                </Grid>
+                                <ListBox x:Name="lstSplitApps" Height="140" Background="#111111" BorderBrush="#262626" Foreground="#FFFFFF" ScrollViewer.VerticalScrollBarVisibility="Auto">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Foreground="#FFFFFF" FontSize="10" Margin="0,2,0,2">
+                                                <CheckBox.Content>
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding Name}" Foreground="#FFFFFF" FontSize="10" FontWeight="SemiBold"/>
+                                                        <TextBlock Text="{Binding ExePath}" Foreground="#777777" FontSize="8" TextTrimming="CharacterEllipsis"/>
+                                                    </StackPanel>
+                                                </CheckBox.Content>
+                                            </CheckBox>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
 
-                                <!-- Edge -->
-                                <Grid Margin="0,0,0,6">
-                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                        <TextBlock Text="🌐" FontSize="13" Margin="0,0,8,0"/>
-                                        <TextBlock Text="Microsoft Edge" Foreground="#FFFFFF" FontSize="11" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                    <Button Content="Launch Isolated" HorizontalAlignment="Right" Background="#262626" Foreground="#FFB800" BorderBrush="#3A3A3A" BorderThickness="1" Padding="8,3" FontSize="10" FontWeight="Bold" Cursor="Hand" Click="BtnLaunchEdge_Click"/>
-                                </Grid>
+                                <TextBlock x:Name="tvSelectedCount" Text="0 apps selected" Foreground="#FFB800" FontSize="9" Margin="0,6,0,6"/>
 
-                                <!-- Brave -->
-                                <Grid Margin="0,0,0,6">
-                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                        <TextBlock Text="🦁" FontSize="13" Margin="0,0,8,0"/>
-                                        <TextBlock Text="Brave Browser" Foreground="#FFFFFF" FontSize="11" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                    <Button Content="Launch Isolated" HorizontalAlignment="Right" Background="#262626" Foreground="#FFB800" BorderBrush="#3A3A3A" BorderThickness="1" Padding="8,3" FontSize="10" FontWeight="Bold" Cursor="Hand" Click="BtnLaunchBrave_Click"/>
-                                </Grid>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                    <Button Content="Select all" Background="#262626" Foreground="#CCCCCC" BorderBrush="#3A3A3A" BorderThickness="1" Padding="8,2" FontSize="9" Cursor="Hand" Click="BtnSelectAllApps_Click" Margin="0,0,6,0"/>
+                                    <Button Content="Clear" Background="#262626" Foreground="#CCCCCC" BorderBrush="#3A3A3A" BorderThickness="1" Padding="8,2" FontSize="9" Cursor="Hand" Click="BtnClearApps_Click" Margin="0,0,6,0"/>
+                                    <Button Content="Launch selected" Background="#26200A" Foreground="#FFB800" BorderBrush="#5C450E" BorderThickness="1" Padding="8,2" FontSize="9" FontWeight="Bold" Cursor="Hand" Click="BtnLaunchSelected_Click"/>
+                                </StackPanel>
 
-                                <!-- Custom App -->
-                                <Grid Margin="0,0,0,4">
-                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                        <TextBlock Text="⚙️" FontSize="13" Margin="0,0,8,0"/>
-                                        <TextBlock Text="Other App (.exe)" Foreground="#FFFFFF" FontSize="11" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                    <Button Content="Browse &amp; Run..." HorizontalAlignment="Right" Background="#262626" Foreground="#CCCCCC" BorderBrush="#3A3A3A" BorderThickness="1" Padding="8,3" FontSize="10" Cursor="Hand" Click="BtnBrowseCustomApp_Click"/>
-                                </Grid>
+                                <CheckBox x:Name="chkAutoLaunchSelected" Content="Launch selected apps automatically when the tunnel connects" Foreground="#AAAAAA" FontSize="9"/>
                             </StackPanel>
                         </Border>
 

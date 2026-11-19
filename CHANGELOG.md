@@ -4,6 +4,20 @@ All notable changes to the BeeVPN project (both Android and Windows platforms) a
 
 ---
 
+## [v1.7.3] - 2026-11-19
+
+### 🪟 Windows: split-tunnel app picker
+- Replaced the five fixed launch shortcuts with a **searchable list of installed applications**. BeeVPN discovers apps from registry uninstall entries and known install paths, with **Browse…** for portable executables.
+- Checkboxes select which apps are routed; **Select all**, **Clear**, a live selected count, and **Launch selected** are available in the dialog.
+- Selections persist in `settings.json` together with a new **Auto-launch selected apps when the tunnel connects** option.
+- Selected browsers get an isolated profile with `--proxy-server`; other apps are started with `ALL_PROXY` / `HTTP_PROXY` / `HTTPS_PROXY` environment variables. Already-running apps are skipped so no duplicate windows open.
+- The protection-scope line now reports the number of selected apps.
+
+### Notes
+- Routing remains **launch-time only**: BeeVPN cannot retroactively route an app that is already running, and apps that ignore proxy settings are still not covered. The dialog says so explicitly.
+
+---
+
 ## [v1.7.2] - 2026-11-19
 
 ### 📱 Android: three-layer UI

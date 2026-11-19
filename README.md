@@ -4,11 +4,16 @@
 
 Designed for speed, resilience against deep-packet inspection (DPI), and modern user ergonomics, BeeVPN provides both full-device tunneling and granular split-tunnel application routing.
 
-> **Current release: v1.7.2** — see [What's new in v1.7.2](#-whats-new-in-v172) and the [CHANGELOG](CHANGELOG.md).
+> **Current release: v1.7.3** — see [What's new in v1.7.3](#-whats-new-in-v173) and the [CHANGELOG](CHANGELOG.md).
 
 ---
 
-## 🆕 What's new in v1.7.2
+## 🆕 What's new in v1.7.3
+
+- **Windows split-tunnel app picker:** choose from a searchable list of installed apps, persist selections, and launch them through BeeVPN's proxy — automatically on connect if desired.
+- Routing is applied **when BeeVPN launches the app**; already-running apps are not rerouted. See [Security Notes](#-security-notes--limitations).
+
+### What's new in v1.7.2
 
 - **Android UI, three layers:** the dashboard now shows only the network choice, connect button and a compact stats strip. Configuration and diagnostics moved to a slide-out drawer with separate **Settings** and **Logs** screens.
 - **4×1 home-screen widget:** live download speed, upload speed and latency at a glance; tap it to open BeeVPN.

@@ -1,16 +1,34 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
+using Microsoft.Win32;
 
 namespace BeeVPN
 {
+    public class SelectedApp
+    {
+        public string Name { get; set; } = "";
+        public string ExePath { get; set; } = "";
+    }
+
+    public class AppPickerEntry
+    {
+        public string Name { get; set; } = "";
+        public string ExePath { get; set; } = "";
+        public bool IsSelected { get; set; }
+    }
+
     public class AppSettings
     {
         public bool IsSplitTunnel { get; set; } = false;
         public bool FullTunnel { get; set; } = false;
         public string EgressRegion { get; set; } = "";
         public bool FastProtocols { get; set; } = true;
+        public bool AutoLaunchSelected { get; set; } = false;
+        public List<SelectedApp> SelectedApps { get; set; } = new List<SelectedApp>();
     }
 
     public static class SplitTunnelManager
@@ -31,7 +49,11 @@ namespace BeeVPN
                 {
                     string json = File.ReadAllText(SettingsFile);
                     var s = JsonSerializer.Deserialize<AppSettings>(json);
-                    if (s != null) return s;
+                    if (s != null)
+                    {
+                        s.SelectedApps ??= new List<SelectedApp>();
+                        return s;
+                    }
                 }
             }
             catch {}
@@ -52,6 +74,130 @@ namespace BeeVPN
                 File.WriteAllText(SettingsFile, JsonSerializer.Serialize(Settings, new JsonSerializerOptions { WriteIndented = true }));
             }
             catch {}
+        }
+
+        /// <summary>
+        /// Builds the picker list from registry uninstall entries plus a few known
+        /// executable locations. Store apps and portable exes are not listed; use
+        /// "Browse" for those.
+        /// </summary>
+        public static List<AppPickerEntry> DiscoverInstalledApps()
+        {
+            var map = new Dictionary<string, AppPickerEntry>(StringComparer.OrdinalIgnoreCase);
+
+            void Add(string name, string exe)
+            {
+                if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(exe)) return;
+                exe = exe.Trim().Trim('"');
+                if (exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && File.Exists(exe))
+                {
+                    if (!map.ContainsKey(exe))
+                        map[exe] = new AppPickerEntry { Name = name.Trim(), ExePath = exe };
+                }
+            }
+
+            string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            string pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            string pf86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+
+            // Known apps (covers browsers even when uninstall registry entries are sparse).
+            Add("Google Chrome", Path.Combine(pf, @"Google\Chrome\Application\chrome.exe"));
+            Add("Google Chrome", Path.Combine(pf86, @"Google\Chrome\Application\chrome.exe"));
+            Add("Google Chrome", Path.Combine(local, @"Google\Chrome\Application\chrome.exe"));
+            Add("Microsoft Edge", Path.Combine(pf86, @"Microsoft\Edge\Application\msedge.exe"));
+            Add("Microsoft Edge", Path.Combine(pf, @"Microsoft\Edge\Application\msedge.exe"));
+            Add("Brave Browser", Path.Combine(pf, @"BraveSoftware\Brave-Browser\Application\brave.exe"));
+            Add("Brave Browser", Path.Combine(local, @"BraveSoftware\Brave-Browser\Application\brave.exe"));
+            Add("Telegram Desktop", Path.Combine(local, @"Telegram Desktop\Telegram.exe"));
+            Add("Discord", Path.Combine(local, @"Discord\app-1.0.9160\Discord.exe"));
+            Add("Visual Studio Code", Path.Combine(local, @"Programs\Microsoft VS Code\Code.exe"));
+            Add("Spotify", Path.Combine(local, @"Spotify\Spotify.exe"));
+
+            string[] hives =
+            {
+                @"Software\Microsoft\Windows\CurrentVersion\Uninstall",
+                @"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"
+            };
+            foreach (var hive in hives)
+            {
+                foreach (var root in new[] { Registry.CurrentUser, Registry.LocalMachine })
+                {
+                    try
+                    {
+                        using var key = root.OpenSubKey(hive);
+                        if (key == null) continue;
+                        foreach (string subName in key.GetSubKeyNames())
+                        {
+                            try
+                            {
+                                using var sub = key.OpenSubKey(subName);
+                                if (sub == null) continue;
+                                string name = sub.GetValue("DisplayName") as string ?? "";
+                                if (string.IsNullOrWhiteSpace(name)) continue;
+
+                                string icon = sub.GetValue("DisplayIcon") as string ?? "";
+                                if (!string.IsNullOrWhiteSpace(icon))
+                                {
+                                    Add(name, icon.Split(',')[0]);
+                                    continue;
+                                }
+
+                                string install = sub.GetValue("InstallLocation") as string ?? "";
+                                if (!string.IsNullOrWhiteSpace(install) && Directory.Exists(install))
+                                {
+                                    var exe = Directory.GetFiles(install, "*.exe", SearchOption.TopDirectoryOnly)
+                                        .OrderByDescending(f => new FileInfo(f).Length)
+                                        .FirstOrDefault();
+                                    if (exe != null) Add(name, exe);
+                                }
+                            }
+                            catch {}
+                        }
+                    }
+                    catch {}
+                }
+            }
+
+            // Keep previously selected apps visible even if they vanished from the list.
+            foreach (var saved in Settings.SelectedApps)
+                Add(saved.Name, saved.ExePath);
+
+            var apps = map.Values
+                .Where(a => !a.ExePath.Contains(@"\BeeVPN\", StringComparison.OrdinalIgnoreCase))
+                .OrderBy(a => a.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            var selected = new HashSet<string>(Settings.SelectedApps.Select(s => s.ExePath),
+                StringComparer.OrdinalIgnoreCase);
+            foreach (var app in apps) app.IsSelected = selected.Contains(app.ExePath);
+            return apps;
+        }
+
+        public static int LaunchSelectedApps(int socksPort, int httpPort)
+        {
+            int launched = 0;
+            foreach (var app in Settings.SelectedApps)
+            {
+                if (!File.Exists(app.ExePath)) continue;
+                string processName = Path.GetFileNameWithoutExtension(app.ExePath);
+                if (processName.Length == 0) continue;
+                try
+                {
+                    if (Process.GetProcessesByName(processName).Length > 0) continue; // already running
+                }
+                catch {}
+
+                string file = Path.GetFileName(app.ExePath);
+                if (file.Equals("chrome.exe", StringComparison.OrdinalIgnoreCase))
+                    launched += LaunchChromiumApp(new[] { app.ExePath }, "BeeVPN_Chrome", socksPort) ? 1 : 0;
+                else if (file.Equals("msedge.exe", StringComparison.OrdinalIgnoreCase))
+                    launched += LaunchChromiumApp(new[] { app.ExePath }, "BeeVPN_Edge", socksPort) ? 1 : 0;
+                else if (file.Equals("brave.exe", StringComparison.OrdinalIgnoreCase))
+                    launched += LaunchChromiumApp(new[] { app.ExePath }, "BeeVPN_Brave", socksPort) ? 1 : 0;
+                else
+                    launched += LaunchCustomApp(app.ExePath, socksPort, httpPort) ? 1 : 0;
+            }
+            return launched;
         }
 
         public static bool LaunchChrome(int socksPort)

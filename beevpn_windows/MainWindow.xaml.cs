@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.Linq;
 using System.Drawing;
 using System.IO;
 using System.Linq;
@@ -696,6 +699,17 @@ namespace BeeVPN
                 }
 
                 AppendLog("STATUS", $"CONNECTED! Encrypted tunnel online (Region: {region}, Proto: {protocol}).");
+
+                if (_isSplitTunnel && !_fullTunnel &&
+                    SplitTunnelManager.Settings.AutoLaunchSelected &&
+                    SplitTunnelManager.Settings.SelectedApps.Count > 0 &&
+                    _tunnelManager.SocksPort > 0)
+                {
+                    int launched = SplitTunnelManager.LaunchSelectedApps(
+                        _tunnelManager.SocksPort, _tunnelManager.HttpPort);
+                    AppendLog("ROUTING", $"Auto-launched {launched} selected app(s) through the BeeVPN proxy.");
+                }
+
                 UpdateUiState();
 
                 _notifyIcon.ShowBalloonTip(
@@ -1168,6 +1182,9 @@ namespace BeeVPN
 
         #region Split Tunneling & App Routing
 
+        private ObservableCollection<AppPickerEntry> _allSplitApps = new ObservableCollection<AppPickerEntry>();
+        private bool _splitAppsLoading = false;
+
         private void CardAppRouting_Click(object sender, MouseButtonEventArgs e)
         {
             if (rbSplitTunnel != null && rbFullTunnel != null)
@@ -1175,7 +1192,98 @@ namespace BeeVPN
                 if (_isSplitTunnel) rbSplitTunnel.IsChecked = true;
                 else rbFullTunnel.IsChecked = true;
             }
+            if (chkAutoLaunchSelected != null)
+                chkAutoLaunchSelected.IsChecked = SplitTunnelManager.Settings.AutoLaunchSelected;
+            if (_allSplitApps.Count == 0) LoadSplitApps();
+            else ApplyAppFilter();
             dialogSplitTunnel.Visibility = Visibility.Visible;
+        }
+
+        private void LoadSplitApps()
+        {
+            if (_splitAppsLoading) return;
+            _splitAppsLoading = true;
+            lstSplitApps.ItemsSource = null;
+            Task.Run(() =>
+            {
+                try { return SplitTunnelManager.DiscoverInstalledApps(); }
+                catch { return new List<AppPickerEntry>(); }
+            }).ContinueWith(t => Dispatcher.Invoke(() =>
+            {
+                _allSplitApps = new ObservableCollection<AppPickerEntry>(t.Result);
+                _splitAppsLoading = false;
+                ApplyAppFilter();
+            }));
+        }
+
+        private void ApplyAppFilter()
+        {
+            if (lstSplitApps == null) return;
+            string query = (txtAppSearch?.Text ?? "").Trim();
+            IEnumerable<AppPickerEntry> items = _allSplitApps;
+            if (query.Length > 0)
+            {
+                items = items.Where(a =>
+                    a.Name.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    a.ExePath.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0);
+            }
+            lstSplitApps.ItemsSource = items.ToList();
+            UpdateSelectedCount();
+        }
+
+        private void UpdateSelectedCount()
+        {
+            if (tvSelectedCount != null)
+                tvSelectedCount.Text = _allSplitApps.Count(a => a.IsSelected) + " apps selected";
+        }
+
+        private void AppSearch_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            ApplyAppFilter();
+        }
+
+        private void BtnSelectAllApps_Click(object sender, RoutedEventArgs e)
+        {
+            foreach (var app in lstSplitApps.ItemsSource?.Cast<AppPickerEntry>() ?? Enumerable.Empty<AppPickerEntry>())
+                app.IsSelected = true;
+            lstSplitApps.ItemsSource = null;
+            ApplyAppFilter();
+        }
+
+        private void BtnClearApps_Click(object sender, RoutedEventArgs e)
+        {
+            foreach (var app in _allSplitApps) app.IsSelected = false;
+            lstSplitApps.ItemsSource = null;
+            ApplyAppFilter();
+        }
+
+        private void PersistSelectedApps()
+        {
+            SplitTunnelManager.Settings.SelectedApps = _allSplitApps
+                .Where(a => a.IsSelected)
+                .Select(a => new SelectedApp { Name = a.Name, ExePath = a.ExePath })
+                .ToList();
+            if (chkAutoLaunchSelected != null)
+                SplitTunnelManager.Settings.AutoLaunchSelected = chkAutoLaunchSelected.IsChecked == true;
+            SplitTunnelManager.SaveSettings();
+        }
+
+        private void BtnLaunchSelected_Click(object sender, RoutedEventArgs e)
+        {
+            if (_tunnelManager.SocksPort <= 0)
+            {
+                System.Windows.MessageBox.Show("Please connect BeeVPN first so the local SOCKS proxy is active.", "BeeVPN", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            PersistSelectedApps();
+            if (SplitTunnelManager.Settings.SelectedApps.Count == 0)
+            {
+                System.Windows.MessageBox.Show("Select at least one app first.", "BeeVPN", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            int launched = SplitTunnelManager.LaunchSelectedApps(
+                _tunnelManager.SocksPort, _tunnelManager.HttpPort);
+            AppendLog("ROUTING", $"Launched {launched} selected app(s) through the BeeVPN proxy.");
         }
 
         private void BtnCloseSplitDialog_Click(object sender, RoutedEventArgs e)
@@ -1192,6 +1300,7 @@ namespace BeeVPN
         private void BtnSaveSplitDialog_Click(object sender, RoutedEventArgs e)
         {
             _isSplitTunnel = rbSplitTunnel.IsChecked == true;
+            PersistSelectedApps();
             SplitTunnelManager.SaveSettings(_isSplitTunnel);
             UpdateSplitTunnelUi();
             dialogSplitTunnel.Visibility = Visibility.Collapsed;
@@ -1311,29 +1420,33 @@ namespace BeeVPN
 
         private void BtnBrowseCustomApp_Click(object sender, RoutedEventArgs e)
         {
-            if (_tunnelManager.SocksPort <= 0)
-            {
-                System.Windows.MessageBox.Show("Please connect BeeVPN first so the local proxy is active.", "BeeVPN", MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-
             var dlg = new Microsoft.Win32.OpenFileDialog
             {
-                Title = "Select Application (.exe) to Route via BeeVPN",
+                Title = "Add Application (.exe) to the BeeVPN app list",
                 Filter = "Executables (*.exe)|*.exe|All Files (*.*)|*.*"
             };
 
             if (dlg.ShowDialog() == true)
             {
-                bool ok = SplitTunnelManager.LaunchCustomApp(dlg.FileName, _tunnelManager.SocksPort, _tunnelManager.HttpPort);
-                if (ok)
+                string path = dlg.FileName;
+                var existing = _allSplitApps.FirstOrDefault(a =>
+                    string.Equals(a.ExePath, path, StringComparison.OrdinalIgnoreCase));
+                if (existing != null)
                 {
-                    AppendLog("ROUTING", $"Launched {Path.GetFileName(dlg.FileName)} with tunnel environment variables.");
+                    existing.IsSelected = true;
                 }
                 else
                 {
-                    System.Windows.MessageBox.Show("Failed to launch selected application.", "BeeVPN", MessageBoxButton.OK, MessageBoxImage.Error);
+                    _allSplitApps.Add(new AppPickerEntry
+                    {
+                        Name = Path.GetFileNameWithoutExtension(path),
+                        ExePath = path,
+                        IsSelected = true
+                    });
                 }
+                lstSplitApps.ItemsSource = null;
+                ApplyAppFilter();
+                AppendLog("ROUTING", $"Added {Path.GetFileName(path)} to the split-tunnel app list.");
             }
         }
 
@@ -1550,7 +1663,7 @@ namespace BeeVPN
                 return;
             }
             tvProtectionScope.Text = _isSplitTunnel
-                ? "Split tunnel - selected apps only"
+                ? $"Split tunnel - {SplitTunnelManager.Settings.SelectedApps.Count} selected app(s), launched via proxy"
                 : "System proxy - apps honouring Windows proxy settings";
         }
 
