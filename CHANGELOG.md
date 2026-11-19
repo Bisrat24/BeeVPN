@@ -4,6 +4,30 @@ All notable changes to the BeeVPN project (both Android and Windows platforms) a
 
 ---
 
+## [v1.7.2] - 2026-11-19
+
+### 📱 Android: three-layer UI
+- **Minimal dashboard:** the main screen now shows only the network choice, connect button, connection state, protection scope and a compact speed/duration/latency strip.
+- **Slide-out navigation:** a hamburger menu opens a drawer with **Settings** and **Logs** layers; Back/Escape closes it.
+- **Settings layer:** exit region and protocol profile (including live regions), app-routing dialog with tabs/search/batch actions, Fast-profile / auto-reconnect / restore-on-boot preferences, battery and always-on helpers, and copy-connection-summary.
+- **Logs layer:** session totals, server info, a 20-sample latency sparkline and a color-coded console with ALL/INFO/WARN filters.
+
+### 🪟 Android: 4×1 home-screen widget
+- New `BeeVpnWidget` shows a status dot, download speed, upload speed and latency in a compact 4×1 widget. It reads the existing 1 Hz status snapshot and redraws about every 2 s; tapping it opens BeeVPN.
+
+### 🎨 Polish (both platforms)
+- **Connecting visuals:** amber connecting-state button on Android; animated glow ring on Windows.
+- **Latency sparkline** on the Windows server card.
+- **Responsive sizing:** centered max-width content on Android; resizable Windows window with min/max bounds.
+- **Color-coded logs:** SpannableString tag colors plus filters on Android; RichTextBox colored runs plus a level filter on Windows.
+- **Settings consolidation:** in-window Settings dialog on Windows; server card opens the region picker on both platforms.
+- **Mode switching:** connected notification gains a DNS Mode action; a connect request with a different mode tears down the existing tunnel first.
+
+### Notes
+- Windows log console moved from `TextBox` to `RichTextBox`; Copy/Clear behavior was updated accordingly.
+
+---
+
 ## [v1.7.1] - 2026-11-18
 
 ### 🎨 UI Polish (Android & Windows)

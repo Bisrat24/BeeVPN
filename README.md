@@ -4,11 +4,18 @@
 
 Designed for speed, resilience against deep-packet inspection (DPI), and modern user ergonomics, BeeVPN provides both full-device tunneling and granular split-tunnel application routing.
 
-> **Current release: v1.7.1** — see [What's new in v1.7.1](#-whats-new-in-v171) and the [CHANGELOG](CHANGELOG.md).
+> **Current release: v1.7.2** — see [What's new in v1.7.2](#-whats-new-in-v172) and the [CHANGELOG](CHANGELOG.md).
 
 ---
 
-## 🆕 What's new in v1.7.1
+## 🆕 What's new in v1.7.2
+
+- **Android UI, three layers:** the dashboard now shows only the network choice, connect button and a compact stats strip. Configuration and diagnostics moved to a slide-out drawer with separate **Settings** and **Logs** screens.
+- **4×1 home-screen widget:** live download speed, upload speed and latency at a glance; tap it to open BeeVPN.
+- **Sparklines and colored logs:** a 20-sample latency graph on both platforms, and color-coded log consoles with level filters.
+- **Windows polish:** animated connecting glow, resizable window bounds and a consolidated Settings dialog.
+
+### What's new in v1.7.1
 
 - **UI polish on both platforms:** amber DNS-only badges, clearer layout hierarchy, larger touch targets, accessibility names and localized labels.
 - **Small but useful features:** live exit-region picker, mode-aware Quick Settings tile, launcher shortcuts, one-tap connection-summary copy, explicit protection-scope line, version display, and battery/always-on helpers.
@@ -51,7 +58,11 @@ Psiphon/
 │   └── src/com/beevpn/
 │       ├── BeeVpnService.java      # VpnService, Psiphon core bindings, DoT worker
 │       ├── BeeVpnTileService.java  # Android Quick Settings Tile integration
-│       ├── MainActivity.java       # UI Controller, app picker dialog, speedometer
+│       ├── BeeVpnWidget.java       # 4x1 home-screen speed/latency widget
+│       ├── MainActivity.java       # Minimal dashboard and slide-out navigation
+│       ├── SettingsActivity.java   # Region, protocol, app routing and preferences
+│       ├── LogsActivity.java       # Stats and color-coded log console
+│       ├── LatencySparkline.java   # 20-sample latency graph view
 │       └── LogManager.java         # Thread-safe cyclic logging facility
 ├── beevpn_windows/             # Windows WPF Desktop Application (.NET 9)
 │   ├── BeeVpnWindows.csproj    # C# Project configuration

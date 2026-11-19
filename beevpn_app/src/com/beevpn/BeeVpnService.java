@@ -76,6 +76,20 @@ public class BeeVpnService extends VpnService {
     public static final String EXTRA_REGIONS = "extra_regions";
     public static final String EXTRA_NOTICE = "extra_notice";
 
+    // Snapshot of the latest status, consumed by the home widget and the
+    // settings "copy connection summary" action.
+    public static final String PREF_SNAPSHOT = "beevpn_snapshot";
+    public static final String SNAP_CONNECTED = "connected";
+    public static final String SNAP_CONNECTING = "connecting";
+    public static final String SNAP_DURATION = "duration";
+    public static final String SNAP_RX_BYTES = "rx_bytes";
+    public static final String SNAP_TX_BYTES = "tx_bytes";
+    public static final String SNAP_RX_SPEED = "rx_speed";
+    public static final String SNAP_TX_SPEED = "tx_speed";
+    public static final String SNAP_LATENCY = "latency";
+    public static final String SNAP_MODE = "mode";
+    public static final String SNAP_NOTICE = "notice";
+
     private static final String CHANNEL_ID = "beevpn_channel";
     private static final String CHANNEL_ALERTS_ID = "beevpn_alerts";
     private static final int NOTIFICATION_ID = 7701;
@@ -88,6 +102,7 @@ public class BeeVpnService extends VpnService {
     // Persisted so a service restart (START_STICKY) never reconnects after the
     // user explicitly disconnected, but survives process death while connected.
     private static final String PREF_SHOULD_CONNECT = "should_connect";
+    private static final String PREF_AUTO_RECONNECT = "auto_reconnect";
 
     private static volatile boolean sIsRunning = false;
     private static volatile boolean sIsConnecting = false;
@@ -206,14 +221,20 @@ public class BeeVpnService extends VpnService {
 
                 SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
                 if (!prefs.getBoolean(PREF_SHOULD_CONNECT, false)) return;
+                if (!prefs.getBoolean(PREF_AUTO_RECONNECT, true)) return;
                 if (sIsRunning || sIsConnecting) return;
                 LogManager.log("NET", "Network returned; restoring the BeeVPN tunnel.");
                 startVpn(prefs.getInt(PREF_MODE, MODE_PSIPHON));
             }
         };
         try {
-            registerReceiver(mNetworkReceiver,
-                    new IntentFilter(ConnectivityManager.CONNECTIVITY_ACTION));
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(mNetworkReceiver,
+                        new IntentFilter(ConnectivityManager.CONNECTIVITY_ACTION), 4);
+            } else {
+                registerReceiver(mNetworkReceiver,
+                        new IntentFilter(ConnectivityManager.CONNECTIVITY_ACTION));
+            }
         } catch (Exception e) {
             LogManager.log("WARN", "Network change monitoring unavailable: " + e.getMessage());
         }
@@ -246,6 +267,12 @@ public class BeeVpnService extends VpnService {
         }
 
         int mode = intent.getIntExtra(EXTRA_MODE, MODE_PSIPHON);
+        if ((sIsRunning || sIsConnecting) && sCurrentMode != mode) {
+            LogManager.log("CORE", "Mode switch requested; stopping the current tunnel first.");
+            // Do not stop the service itself: onStartCommand must stay alive to
+            // bring up the newly requested mode.
+            stopVpnInternal(false);
+        }
         sCurrentMode = mode;
 
         startVpn(mode);
@@ -1361,6 +1388,10 @@ public class BeeVpnService extends VpnService {
     }
 
     private synchronized void stopVpn() {
+        stopVpnInternal(true);
+    }
+
+    private synchronized void stopVpnInternal(boolean stopService) {
         boolean wasActive = sIsRunning || sIsConnecting;
         sIsRunning = false;
         sIsConnecting = false;
@@ -1420,7 +1451,7 @@ public class BeeVpnService extends VpnService {
             showDisconnectedNotification();
         }
 
-        stopSelf();
+        if (stopService) stopSelf();
     }
 
     @Override
@@ -1474,6 +1505,22 @@ public class BeeVpnService extends VpnService {
         intent.putExtra(EXTRA_LATENCY, mMeasuredLatencyMs);
         intent.putExtra(EXTRA_ACTIVE_MODE, sCurrentMode);
         intent.putExtra(EXTRA_NOTICE, mStatusNotice);
+
+        // Same-process consumers (widget, settings) read this snapshot instead
+        // of polling the service.
+        getSharedPreferences(PREF_SNAPSHOT, MODE_PRIVATE).edit()
+                .putBoolean(SNAP_CONNECTED, isConnected)
+                .putBoolean(SNAP_CONNECTING, isConnecting)
+                .putLong(SNAP_DURATION, durationSec)
+                .putLong(SNAP_RX_BYTES, mRxBytes.get())
+                .putLong(SNAP_TX_BYTES, mTxBytes.get())
+                .putLong(SNAP_RX_SPEED, mRxSpeedBps)
+                .putLong(SNAP_TX_SPEED, mTxSpeedBps)
+                .putInt(SNAP_LATENCY, mMeasuredLatencyMs)
+                .putInt(SNAP_MODE, sCurrentMode)
+                .putString(SNAP_NOTICE, mStatusNotice)
+                .apply();
+
         sendBroadcast(intent);
     }
 
@@ -1508,6 +1555,13 @@ public class BeeVpnService extends VpnService {
         disconnectIntent.setAction(ACTION_DISCONNECT);
         PendingIntent pDisconnect = PendingIntent.getService(this, 1, disconnectIntent, PendingIntent.FLAG_IMMUTABLE);
 
+        // One-tap switch to encrypted-DNS-only mode.
+        Intent dnsIntent = new Intent(this, BeeVpnService.class);
+        dnsIntent.setAction(ACTION_CONNECT);
+        dnsIntent.putExtra(EXTRA_MODE, MODE_CLOUDFLARE);
+        PendingIntent pDns = PendingIntent.getService(this, 2, dnsIntent,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+
         Notification.Builder nb;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             nb = new Notification.Builder(this, CHANNEL_ID);
@@ -1522,6 +1576,7 @@ public class BeeVpnService extends VpnService {
                         : android.R.drawable.stat_sys_upload)
                 .setContentIntent(pi)
                 .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Disconnect", pDisconnect)
+                .addAction(android.R.drawable.ic_menu_mapmode, "DNS Mode", pDns)
                 .setOngoing(true)
                 .build();
     }

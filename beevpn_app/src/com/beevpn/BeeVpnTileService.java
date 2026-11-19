@@ -26,7 +26,13 @@ public class BeeVpnTileService extends TileService {
         super.onStartListening();
         if (!mReceiverRegistered) {
             try {
-                registerReceiver(mStatusReceiver, new IntentFilter(BeeVpnService.ACTION_STATUS_UPDATE));
+                if (Build.VERSION.SDK_INT >= 33) {
+                    registerReceiver(mStatusReceiver,
+                            new IntentFilter(BeeVpnService.ACTION_STATUS_UPDATE), 4);
+                } else {
+                    registerReceiver(mStatusReceiver,
+                            new IntentFilter(BeeVpnService.ACTION_STATUS_UPDATE));
+                }
                 mReceiverRegistered = true;
             } catch (Exception ignored) {
                 // A duplicated registration is harmless; the next onStartListening retries.

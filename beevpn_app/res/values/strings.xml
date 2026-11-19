@@ -40,4 +40,21 @@
     <string name="about_version">BeeVPN v%1$s</string>
     <string name="shortcut_connect">Connect (Psiphon)</string>
     <string name="shortcut_dns">DNS only</string>
+
+    <!-- v1.7.2 UI restructure -->
+    <string name="settings_title">Settings</string>
+    <string name="drawer_settings">SETTINGS</string>
+    <string name="drawer_logs">LOGS</string>
+    <string name="back">&#8592; BACK</string>
+    <string name="widget_label">BeeVPN Status</string>
+    <string name="filter_all">ALL</string>
+    <string name="filter_info">INFO</string>
+    <string name="filter_warn">WARN</string>
+    <string name="restore_on_boot">Restore connection on device boot</string>
+    <string name="fast_protocols_label">Fast protocols (OSSH + TLS)</string>
+    <string name="server_info_title">CURRENT SERVER</string>
+    <string name="session_totals_title">SESSION TRAFFIC</string>
+    <string name="latency_graph_title">LATENCY HISTORY</string>
+    <string name="connection_options_title">CONNECTION OPTIONS</string>
+    <string name="reliability_title">RELIABILITY</string>
 </resources>

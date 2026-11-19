@@ -15,6 +15,7 @@ public class BeeVpnBootReceiver extends BroadcastReceiver {
 
         SharedPreferences prefs = context.getSharedPreferences("beevpn_prefs", Context.MODE_PRIVATE);
         if (!prefs.getBoolean("should_connect", false)) return;
+        if (!prefs.getBoolean("restore_on_boot", true)) return;
         if (BeeVpnService.isRunning() || BeeVpnService.isConnecting()) return;
 
         Intent connect = new Intent(context, BeeVpnService.class);

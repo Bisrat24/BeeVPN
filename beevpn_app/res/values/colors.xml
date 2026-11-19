@@ -15,4 +15,7 @@
     <color name="text_dim">#64748B</color>
     <color name="status_dns">#FBBF24</color>
     <color name="status_dns_bg">#2E250E</color>
+    <!-- v1.7.2 UI restructure -->
+    <color name="drawer_bg">#0F172A</color>
+    <color name="backdrop_dim">#99000000</color>
 </resources>

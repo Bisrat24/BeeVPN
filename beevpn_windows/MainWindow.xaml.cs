@@ -2,11 +2,14 @@ using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using Forms = System.Windows.Forms;
@@ -36,6 +39,12 @@ namespace BeeVPN
         private long _txBytes = 0;
         private int _measuredLatency = -1;
         private DateTime _lastLatencyCheck = DateTime.MinValue;
+
+        // Rolling latency history for the server-card sparkline (max 20 samples).
+        private readonly Queue<int> _latencySamples = new Queue<int>();
+
+        // Raw log entries kept so the level filter can re-render the RichTextBox.
+        private readonly List<(string Tag, string Message, string Line)> _logEntries = new List<(string, string, string)>();
 
         // System Tray Components
         private readonly Forms.NotifyIcon _notifyIcon;
@@ -378,11 +387,21 @@ namespace BeeVPN
                 ? "Full-device tunnel always uses TCP-only protocols."
                 : null;
             chkFullTunnel.IsEnabled = !_isConnected && !_isConnecting;
+
+            // Keep the settings dialog options consistent with main-view availability.
+            if (chkSettingsFullTunnel != null)
+            {
+                bool settingsEditable = !_isConnected && !_isConnecting;
+                chkSettingsFullTunnel.IsEnabled = settingsEditable;
+                chkSettingsSplitTunnel.IsEnabled = settingsEditable;
+                chkSettingsFast.IsEnabled = settingsEditable && !_fullTunnel;
+                comboSettingsRegion.IsEnabled = canEdit;
+            }
         }
 
         private void ChkFullTunnel_Changed(object sender, RoutedEventArgs e)
         {
-            if (!IsLoaded) return;
+            if (_suppressOptionSave || !IsLoaded) return;
 
             _fullTunnel = chkFullTunnel.IsChecked == true;
             SplitTunnelManager.Settings.FullTunnel = _fullTunnel;
@@ -529,6 +548,7 @@ namespace BeeVPN
             _rxBytes = 0;
             _txBytes = 0;
             _measuredLatency = -1;
+            ResetLatencySparkline();
             _connectTime = DateTime.MinValue;
             _lastLatencyCheck = DateTime.MinValue;
             _connectTimeoutTimer.Stop();
@@ -622,6 +642,7 @@ namespace BeeVPN
             _isConnected = false;
             _isConnecting = false;
             _measuredLatency = -1;
+            ResetLatencySparkline();
             _statsTimer.Stop();
 
             AppendLog("STATUS", "Tunnel disconnected. Device traffic restored to normal.");
@@ -901,6 +922,9 @@ namespace BeeVPN
                         {
                             if (ms > 0)
                             {
+                                _latencySamples.Enqueue(ms);
+                                while (_latencySamples.Count > 20) _latencySamples.Dequeue();
+
                                 if (ms < 90)
                                 {
                                     tvLatency.Text = $"● {ms} ms (Fast)";
@@ -922,6 +946,7 @@ namespace BeeVPN
                                 tvLatency.Text = "○ Measuring";
                                 tvLatency.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x88, 0x88, 0x88));
                             }
+                            UpdateLatencySparkline(ms);
                         }
                     });
                 });
@@ -1037,6 +1062,109 @@ namespace BeeVPN
             }
             return buffer;
         }
+
+        #region Settings Dialog
+
+        private void BtnSettings_Click(object sender, RoutedEventArgs e)
+        {
+            chkSettingsFast.IsChecked = IsFastProfileSelected();
+            chkSettingsFullTunnel.IsChecked = _fullTunnel;
+            chkSettingsSplitTunnel.IsChecked = _isSplitTunnel;
+
+            comboSettingsRegion.Items.Clear();
+            comboSettingsRegion.Items.Add(CreateOptionItem("Auto (Fastest)"));
+            foreach (var item in comboRegion.Items)
+            {
+                if (item is ComboBoxItem option &&
+                    option.Content is string text &&
+                    !string.Equals(text, "Auto (Fastest)", StringComparison.Ordinal))
+                {
+                    comboSettingsRegion.Items.Add(CreateOptionItem(text));
+                }
+            }
+
+            string current = GetSelectedRegion();
+            string target = string.IsNullOrEmpty(current) ? "Auto (Fastest)" : current;
+            comboSettingsRegion.SelectedIndex = 0;
+            foreach (var item in comboSettingsRegion.Items)
+            {
+                if (item is ComboBoxItem option &&
+                    string.Equals(option.Content as string, target, StringComparison.OrdinalIgnoreCase))
+                {
+                    comboSettingsRegion.SelectedItem = option;
+                    break;
+                }
+            }
+
+            dialogSettings.Visibility = Visibility.Visible;
+        }
+
+        private void BtnCloseSettings_Click(object sender, RoutedEventArgs e)
+        {
+            dialogSettings.Visibility = Visibility.Collapsed;
+        }
+
+        private string GetSettingsRegion()
+        {
+            if (comboSettingsRegion.SelectedItem is ComboBoxItem item &&
+                item.Content is string text &&
+                !string.Equals(text, "Auto (Fastest)", StringComparison.Ordinal))
+            {
+                return text;
+            }
+            return "";
+        }
+
+        private void BtnSaveSettings_Click(object sender, RoutedEventArgs e)
+        {
+            bool fast = chkSettingsFast.IsChecked == true;
+            bool full = chkSettingsFullTunnel.IsChecked == true;
+            bool split = chkSettingsSplitTunnel.IsChecked == true;
+            string region = GetSettingsRegion();
+
+            SplitTunnelManager.Settings.FastProtocols = fast;
+            SplitTunnelManager.Settings.FullTunnel = full;
+            SplitTunnelManager.Settings.IsSplitTunnel = split;
+            SplitTunnelManager.Settings.EgressRegion = region;
+            SplitTunnelManager.SaveSettings();
+
+            _fullTunnel = full;
+            _isSplitTunnel = split;
+
+            // Reflect the saved values in the main controls without re-saving per control.
+            _suppressOptionSave = true;
+            comboProtocol.SelectedIndex = fast ? 0 : 1;
+            string regionTarget = string.IsNullOrEmpty(region) ? "Auto (Fastest)" : region;
+            foreach (var item in comboRegion.Items)
+            {
+                if (item is ComboBoxItem option &&
+                    string.Equals(option.Content as string, regionTarget, StringComparison.OrdinalIgnoreCase))
+                {
+                    comboRegion.SelectedItem = option;
+                    break;
+                }
+            }
+            chkFullTunnel.IsChecked = full;
+            _suppressOptionSave = false;
+
+            _menuItemFastProfile.Checked = fast;
+            UpdateFullTunnelUi();
+            UpdateSplitTunnelUi();
+            UpdateServerCard();
+            UpdateUiState();
+
+            dialogSettings.Visibility = Visibility.Collapsed;
+            AppendLog("UI", "Settings saved.");
+        }
+
+        private void CardServer_Click(object sender, MouseButtonEventArgs e)
+        {
+            if (!comboRegion.IsEnabled) return;
+            comboRegion.Focus();
+            comboRegion.IsDropDownOpen = true;
+        }
+
+        #endregion
 
         #region Split Tunneling & App Routing
 
@@ -1226,30 +1354,83 @@ namespace BeeVPN
 
         private void BtnCopyLogs_Click(object sender, RoutedEventArgs e)
         {
-            System.Windows.Clipboard.SetText(txtLogs.Text);
+            var text = new TextRange(txtLogs.Document.ContentStart, txtLogs.Document.ContentEnd).Text;
+            System.Windows.Clipboard.SetText(text);
             AppendLog("UI", "Logs copied to clipboard.");
         }
 
         private void BtnClearLogs_Click(object sender, RoutedEventArgs e)
         {
-            txtLogs.Clear();
+            _logEntries.Clear();
+            txtLogs.Document.Blocks.Clear();
             AppendLog("SYS", "Logs cleared.");
+        }
+
+        private void LogFilter_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            RenderLogs();
         }
 
         private void AppendLog(string tag, string msg)
         {
             string time = DateTime.Now.ToString("HH:mm:ss");
             string line = $"[{time}] {tag,-7} {msg}";
-            txtLogs.AppendText(line + Environment.NewLine);
-            if (txtLogs.LineCount > 1000)
+            _logEntries.Add((tag, msg, line));
+            while (_logEntries.Count > 1000) _logEntries.RemoveAt(0);
+
+            string filter = (logFilter?.SelectedItem as ComboBoxItem)?.Content as string ?? "All";
+            if (txtLogs != null && LogPassesFilter(tag, filter))
             {
-                int firstLineEnd = txtLogs.Text.IndexOf(Environment.NewLine);
-                if (firstLineEnd >= 0)
-                {
-                    txtLogs.Text = txtLogs.Text.Substring(firstLineEnd + Environment.NewLine.Length);
-                }
+                txtLogs.Document.Blocks.Add(CreateLogParagraph(tag, line));
+                while (txtLogs.Document.Blocks.Count > 1000)
+                    txtLogs.Document.Blocks.Remove(txtLogs.Document.Blocks.FirstBlock);
+                txtLogs.ScrollToEnd();
+            }
+        }
+
+        private void RenderLogs()
+        {
+            if (txtLogs == null) return;
+
+            string filter = (logFilter?.SelectedItem as ComboBoxItem)?.Content as string ?? "All";
+            var document = txtLogs.Document;
+            document.Blocks.Clear();
+
+            foreach (var entry in _logEntries)
+            {
+                if (LogPassesFilter(entry.Tag, filter))
+                    document.Blocks.Add(CreateLogParagraph(entry.Tag, entry.Line));
             }
             txtLogs.ScrollToEnd();
+        }
+
+        private static Paragraph CreateLogParagraph(string tag, string line)
+        {
+            var paragraph = new Paragraph { Margin = new Thickness(0, 0, 0, 1) };
+            paragraph.Inlines.Add(new Run(line) { Foreground = LogBrushForTag(tag) });
+            return paragraph;
+        }
+
+        private static bool LogPassesFilter(string tag, string filter)
+        {
+            string t = (tag ?? "").ToUpperInvariant();
+            return filter switch
+            {
+                "Warn" => t == "WARN",
+                "Error" => t == "ERROR",
+                "Info" => t != "WARN" && t != "ERROR",
+                _ => true
+            };
+        }
+
+        private static SolidColorBrush LogBrushForTag(string tag)
+        {
+            string t = (tag ?? "").ToUpperInvariant();
+            if (t == "ACTIVE" || t == "STATUS")
+                return new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x00, 0xE6, 0x76));
+            if (t == "WARN" || t == "ERROR")
+                return new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFF, 0x52, 0x52));
+            return new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xB0, 0xB0, 0xB0));
         }
 
         private void UpdateUiState()
@@ -1433,6 +1614,7 @@ namespace BeeVPN
 
                 if (glowRing != null)
                 {
+                    StopConnectingGlow(glowRing);
                     glowRing.Fill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x0A, 0x21, 0x14));
                     glowRing.Stroke = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x13, 0x48, 0x2B));
                 }
@@ -1459,6 +1641,15 @@ namespace BeeVPN
 
                 if (glowRing != null)
                 {
+                    var pulse = new DoubleAnimation
+                    {
+                        From = 0.3,
+                        To = 1.0,
+                        Duration = TimeSpan.FromSeconds(1.1),
+                        AutoReverse = true,
+                        RepeatBehavior = RepeatBehavior.Forever
+                    };
+                    glowRing.BeginAnimation(UIElement.OpacityProperty, pulse);
                     glowRing.Fill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x21, 0x1B, 0x05));
                     glowRing.Stroke = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x4A, 0x3B, 0x0B));
                 }
@@ -1485,10 +1676,52 @@ namespace BeeVPN
 
                 if (glowRing != null)
                 {
+                    StopConnectingGlow(glowRing);
                     glowRing.Fill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x1A, 0x15, 0x05));
                     glowRing.Stroke = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x33, 0x27, 0x0A));
                 }
             }
+        }
+
+        private static void StopConnectingGlow(System.Windows.Shapes.Ellipse glowRing)
+        {
+            glowRing.BeginAnimation(UIElement.OpacityProperty, null);
+            glowRing.Opacity = 1.0;
+        }
+
+        private void ResetLatencySparkline()
+        {
+            _latencySamples.Clear();
+            if (latencySparkline != null) latencySparkline.Points.Clear();
+        }
+
+        private void UpdateLatencySparkline(int currentMs)
+        {
+            if (latencySparkline == null) return;
+
+            var points = new System.Windows.Media.PointCollection();
+            int[] samples = _latencySamples.ToArray();
+            if (samples.Length > 0)
+            {
+                int min = samples.Min();
+                int max = samples.Max();
+                double span = Math.Max(1, max - min);
+                double step = samples.Length > 1 ? 90.0 / (samples.Length - 1) : 0.0;
+                for (int i = 0; i < samples.Length; i++)
+                {
+                    double x = samples.Length > 1 ? i * step : 45.0;
+                    double y = 24.0 - ((samples[i] - min) / span) * 22.0 - 1.0;
+                    points.Add(new System.Windows.Point(x, y));
+                }
+            }
+            latencySparkline.Points = points;
+
+            int latency = currentMs > 0 ? currentMs : _measuredLatency;
+            latencySparkline.Stroke = latency > 0 && latency < 90
+                ? new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x00, 0xE6, 0x76))
+                : latency > 0 && latency < 190
+                    ? new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFF, 0xB8, 0x00))
+                    : new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFF, 0x52, 0x52));
         }
     }
 }
