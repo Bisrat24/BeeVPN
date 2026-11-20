@@ -6,46 +6,62 @@
     android:background="@drawable/widget_bg"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingStart="10dp"
-    android:paddingEnd="10dp">
+    android:paddingStart="8dp"
+    android:paddingEnd="8dp">
 
     <TextView
         android:id="@+id/widget_status_dot"
-        android:layout_width="12dp"
-        android:layout_height="12dp"
+        android:layout_width="10dp"
+        android:layout_height="10dp"
         android:background="@drawable/widget_dot_red" />
 
     <TextView
         android:id="@+id/widget_down_speed"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="8dp"
+        android:layout_marginStart="6dp"
         android:layout_weight="1"
         android:lines="1"
         android:text="DL 0.0 KB/s"
         android:textColor="#FBBF24"
-        android:textSize="11sp"
+        android:textSize="10sp"
         android:textStyle="bold" />
 
     <TextView
         android:id="@+id/widget_up_speed"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
+        android:layout_marginStart="4dp"
         android:layout_weight="1"
         android:lines="1"
         android:text="UL 0.0 KB/s"
         android:textColor="#F8FAFC"
-        android:textSize="11sp"
+        android:textSize="10sp"
         android:textStyle="bold" />
 
     <TextView
         android:id="@+id/widget_latency"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:layout_marginStart="4dp"
         android:lines="1"
         android:text="Idle"
         android:textColor="#94A3B8"
-        android:textSize="11sp"
+        android:textSize="10sp"
+        android:textStyle="bold" />
+
+    <Button
+        android:id="@+id/widget_toggle"
+        android:layout_width="46dp"
+        android:layout_height="26dp"
+        android:layout_marginStart="6dp"
+        android:background="@drawable/widget_toggle_off"
+        android:minHeight="0dp"
+        android:minWidth="0dp"
+        android:padding="0dp"
+        android:text="OFF"
+        android:textColor="#FFFFFF"
+        android:textSize="10sp"
         android:textStyle="bold" />
 
 </LinearLayout>

@@ -4,6 +4,15 @@ All notable changes to the BeeVPN project (both Android and Windows platforms) a
 
 ---
 
+## [v1.7.4] - 2026-11-20
+
+### 🪟 Android widget on/off
+- The 4×1 widget now has a green **ON** / grey **OFF** toggle beside the DL/UL speed and latency values. One tap connects or disconnects BeeVPN without opening the app.
+- Added `WidgetToggleActivity`, an invisible helper that requests the one-time Android VPN permission if needed, then starts or stops the tunnel.
+- Widget text sizes and spacing tightened so speed, latency and the toggle all fit in 4×1.
+
+---
+
 ## [v1.7.3] - 2026-11-19
 
 ### 🪟 Windows: split-tunnel app picker

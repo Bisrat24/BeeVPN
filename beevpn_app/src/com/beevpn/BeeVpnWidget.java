@@ -55,6 +55,19 @@ public class BeeVpnWidget extends AppWidgetProvider {
                         ? R.drawable.widget_dot_gold : R.drawable.widget_dot_green)
                 : (connecting ? R.drawable.widget_dot_gold : R.drawable.widget_dot_red);
         views.setInt(R.id.widget_status_dot, "setBackgroundResource", dotRes);
+
+        // One-tap on/off control. The helper activity handles the VPN permission
+        // prompt on first connect and decides connect vs disconnect itself.
+        Intent toggleIntent = new Intent(context, WidgetToggleActivity.class);
+        PendingIntent togglePending = PendingIntent.getActivity(
+                context, 1, toggleIntent,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        views.setOnClickPendingIntent(R.id.widget_toggle, togglePending);
+        boolean active = connected || connecting;
+        views.setTextViewText(R.id.widget_toggle, active ? "ON" : "OFF");
+        views.setInt(R.id.widget_toggle, "setBackgroundResource",
+                active ? R.drawable.widget_toggle_on : R.drawable.widget_toggle_off);
+
         views.setTextViewText(R.id.widget_down_speed, "DL " + BeeVpnService.formatSpeed(rxSpeed));
         views.setTextViewText(R.id.widget_up_speed, "UL " + BeeVpnService.formatSpeed(txSpeed));
         if (latency > 0) {
