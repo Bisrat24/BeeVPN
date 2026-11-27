@@ -1521,6 +1521,7 @@ public class BeeVpnService extends VpnService {
                 .putString(SNAP_NOTICE, mStatusNotice)
                 .apply();
 
+        intent.setPackage(getPackageName());
         sendBroadcast(intent);
     }
 

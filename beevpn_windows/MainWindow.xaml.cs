@@ -1118,6 +1118,22 @@ namespace BeeVPN
             dialogSettings.Visibility = Visibility.Collapsed;
         }
 
+        private void ChkSettingsFullTunnel_Checked(object sender, RoutedEventArgs e)
+        {
+            if (chkSettingsSplitTunnel != null)
+                chkSettingsSplitTunnel.IsChecked = false;
+            if (chkSettingsFast != null)
+                chkSettingsFast.IsEnabled = false;
+        }
+
+        private void ChkSettingsSplitTunnel_Checked(object sender, RoutedEventArgs e)
+        {
+            if (chkSettingsFullTunnel != null)
+                chkSettingsFullTunnel.IsChecked = false;
+            if (chkSettingsFast != null)
+                chkSettingsFast.IsEnabled = true;
+        }
+
         private string GetSettingsRegion()
         {
             if (comboSettingsRegion.SelectedItem is ComboBoxItem item &&

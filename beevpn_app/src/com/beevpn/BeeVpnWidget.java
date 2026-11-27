@@ -7,6 +7,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.os.PowerManager;
 import android.widget.RemoteViews;
 
 /** 4x1 status widget. Updated by service status broadcasts, throttled to ~2s. */
@@ -22,6 +23,10 @@ public class BeeVpnWidget extends AppWidgetProvider {
             super.onReceive(context, intent);
             return;
         }
+
+        // Avoid battery drain while the device screen is off
+        PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+        if (pm != null && !pm.isInteractive()) return;
 
         SharedPreferences state = context.getSharedPreferences(WIDGET_STATE_PREFS, Context.MODE_PRIVATE);
         long now = System.currentTimeMillis();

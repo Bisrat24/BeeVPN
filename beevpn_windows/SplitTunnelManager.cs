@@ -91,6 +91,15 @@ namespace BeeVPN
                 exe = exe.Trim().Trim('"');
                 if (exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && File.Exists(exe))
                 {
+                    string fileName = Path.GetFileName(exe).ToLowerInvariant();
+                    if (fileName.StartsWith("unins") || fileName.StartsWith("uninstall") ||
+                        fileName.StartsWith("setup") || fileName.StartsWith("installer") ||
+                        fileName.Contains("crashpad") || fileName.Contains("helper") ||
+                        fileName.Contains("update"))
+                    {
+                        return;
+                    }
+
                     if (!map.ContainsKey(exe))
                         map[exe] = new AppPickerEntry { Name = name.Trim(), ExePath = exe };
                 }
@@ -112,6 +121,46 @@ namespace BeeVPN
             Add("Discord", Path.Combine(local, @"Discord\app-1.0.9160\Discord.exe"));
             Add("Visual Studio Code", Path.Combine(local, @"Programs\Microsoft VS Code\Code.exe"));
             Add("Spotify", Path.Combine(local, @"Spotify\Spotify.exe"));
+
+            // Scan Start Menu shortcuts for user-installed applications that omit registry InstallLocations.
+            string[] startMenuDirs =
+            {
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.StartMenu), "Programs"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu), "Programs")
+            };
+            try
+            {
+                Type? shellType = Type.GetTypeFromProgID("WScript.Shell");
+                dynamic? wsh = shellType != null ? Activator.CreateInstance(shellType) : null;
+                if (wsh != null)
+                {
+                    foreach (var dir in startMenuDirs)
+                    {
+                        if (!Directory.Exists(dir)) continue;
+                        try
+                        {
+                            foreach (var lnk in Directory.EnumerateFiles(dir, "*.lnk", SearchOption.AllDirectories))
+                            {
+                                try
+                                {
+                                    dynamic sc = wsh.CreateShortcut(lnk);
+                                    string target = sc.TargetPath as string ?? "";
+                                    if (!string.IsNullOrWhiteSpace(target) &&
+                                        target.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) &&
+                                        File.Exists(target))
+                                    {
+                                        string shortcutName = Path.GetFileNameWithoutExtension(lnk);
+                                        Add(shortcutName, target);
+                                    }
+                                }
+                                catch {}
+                            }
+                        }
+                        catch {}
+                    }
+                }
+            }
+            catch {}
 
             string[] hives =
             {
@@ -181,13 +230,23 @@ namespace BeeVPN
                 if (!File.Exists(app.ExePath)) continue;
                 string processName = Path.GetFileNameWithoutExtension(app.ExePath);
                 if (processName.Length == 0) continue;
-                try
-                {
-                    if (Process.GetProcessesByName(processName).Length > 0) continue; // already running
-                }
-                catch {}
 
                 string file = Path.GetFileName(app.ExePath);
+                bool isChromium = file.Equals("chrome.exe", StringComparison.OrdinalIgnoreCase) ||
+                                  file.Equals("msedge.exe", StringComparison.OrdinalIgnoreCase) ||
+                                  file.Equals("brave.exe", StringComparison.OrdinalIgnoreCase);
+
+                // For non-Chromium apps, avoid duplicate process instances.
+                // Chromium browsers run with isolated --user-data-dir profiles and coexist safely.
+                if (!isChromium)
+                {
+                    try
+                    {
+                        if (Process.GetProcessesByName(processName).Length > 0) continue; // already running
+                    }
+                    catch {}
+                }
+
                 if (file.Equals("chrome.exe", StringComparison.OrdinalIgnoreCase))
                     launched += LaunchChromiumApp(new[] { app.ExePath }, "BeeVPN_Chrome", socksPort) ? 1 : 0;
                 else if (file.Equals("msedge.exe", StringComparison.OrdinalIgnoreCase))

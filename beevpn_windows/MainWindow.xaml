@@ -419,8 +419,8 @@
                         <TextBlock Text="Consolidated connection options" Foreground="#888888" FontSize="10" Margin="0,2,0,12"/>
 
                         <CheckBox x:Name="chkSettingsFast" Content="Fast profile (OSSH + TLS)" Foreground="#FFFFFF" FontSize="11" Margin="0,0,0,8"/>
-                        <CheckBox x:Name="chkSettingsFullTunnel" Content="Full tunnel (all apps, requires admin)" Foreground="#FFFFFF" FontSize="11" Margin="0,0,0,8"/>
-                        <CheckBox x:Name="chkSettingsSplitTunnel" Content="Split tunnel (specific apps only)" Foreground="#FFFFFF" FontSize="11" Margin="0,0,0,12"/>
+                        <CheckBox x:Name="chkSettingsFullTunnel" Content="Full tunnel (all apps, requires admin)" Foreground="#FFFFFF" FontSize="11" Margin="0,0,0,8" Checked="ChkSettingsFullTunnel_Checked"/>
+                        <CheckBox x:Name="chkSettingsSplitTunnel" Content="Split tunnel (specific apps only)" Foreground="#FFFFFF" FontSize="11" Margin="0,0,0,12" Checked="ChkSettingsSplitTunnel_Checked"/>
 
                         <TextBlock Text="EXIT REGION" Foreground="#666666" FontSize="9" FontWeight="Bold" Margin="0,0,0,3"/>
                         <ComboBox x:Name="comboSettingsRegion" Background="#222222" Foreground="#FFFFFF" BorderBrush="#333333" FontSize="11" Margin="0,0,0,14"/>

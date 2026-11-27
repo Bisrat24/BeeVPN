@@ -173,6 +173,9 @@ public class SettingsActivity extends Activity {
                 if (mSuppressCheckboxListeners) return;
                 getSharedPreferences(PREF_NAME, MODE_PRIVATE).edit()
                         .putBoolean(KEY_FAST_PROTOCOLS, checked).apply();
+                if (mSpinnerProtocol != null && mSpinnerProtocol.getSelectedItemPosition() != (checked ? 1 : 0)) {
+                    mSpinnerProtocol.setSelection(checked ? 1 : 0, false);
+                }
                 LogManager.log("UI", checked
                         ? "Protocol profile: Fast (OSSH + TLS-OSSH)"
                         : "Protocol profile: Compatible (all protocols)");

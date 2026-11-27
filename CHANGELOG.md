@@ -4,6 +4,22 @@ All notable changes to the BeeVPN project (both Android and Windows platforms) a
 
 ---
 
+## [v1.7.5] - 2026-11-27
+
+### 🪟 Windows: split tunnel & app picker enhancements
+- **Start Menu shortcut discovery:** `DiscoverInstalledApps` now scans User and Common Start Menu programs, discovering user apps (Slack, Discord, Obsidian, Steam, VS Code, etc.) that omit registry `InstallLocation` keys.
+- **Uninstaller & helper filtering:** executables matching `unins*`, `setup*`, `installer*`, `crashpad*`, and `helper*` are automatically excluded from the app picker.
+- **Isolated browser coexistence:** launching isolated proxy instances of Chrome, Edge, or Brave now functions even if the standard un-proxied browser is already running on the desktop.
+- **Settings modal mutual exclusivity:** checking Full Tunnel automatically unchecks Split Tunnel (and disables Fast Profile), and vice versa.
+
+### 📱 Android: battery, privacy & sync hardening
+- **Screen-off widget power saving:** `BeeVpnWidget` skips RemoteViews redraws while the device screen is off (`!pm.isInteractive()`), eliminating battery drain in standby.
+- **Telemetry intent scoping:** `BeeVpnService` scopes `ACTION_STATUS_UPDATE` with `intent.setPackage(getPackageName())` so third-party apps cannot sniff real-time speeds, ping, or tunnel state.
+- **Boot receiver delivery:** `BeeVpnBootReceiver` has `android:exported="true"` so the system OS broadcast dispatcher can reliably deliver `ACTION_BOOT_COMPLETED`.
+- **Settings protocol sync:** toggling the Fast Profile checkbox immediately updates the protocol profile spinner selection.
+
+---
+
 ## [v1.7.4] - 2026-11-20
 
 ### 🪟 Android widget on/off

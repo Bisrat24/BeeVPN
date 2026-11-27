@@ -4,11 +4,18 @@
 
 Designed for speed, resilience against deep-packet inspection (DPI), and modern user ergonomics, BeeVPN provides both full-device tunneling and granular split-tunnel application routing.
 
-> **Current release: v1.7.4** — see [What's new in v1.7.4](#-whats-new-in-v174) and the [CHANGELOG](CHANGELOG.md).
+> **Current release: v1.7.5** — see [What's new in v1.7.5](#-whats-new-in-v175) and the [CHANGELOG](CHANGELOG.md).
 
 ---
 
-## 🆕 What's new in v1.7.4
+## 🆕 What's new in v1.7.5
+
+- **Windows split tunnel enhancements:** Start Menu shortcuts are now scanned for user-installed desktop apps; uninstaller/updater executables are automatically filtered out.
+- **Isolated browser coexistence:** launching isolated Chrome/Edge/Brave instances through the proxy now works seamlessly even when the normal un-proxied browser is already running.
+- **Settings mutual exclusivity:** Full Tunnel and Split Tunnel options in the Windows Settings modal now enforce mutual exclusivity and automatically adjust Fast-profile availability.
+- **Android battery & privacy protections:** widget redraws are paused while the screen is off via `PowerManager.isInteractive()`; status broadcasts are scoped with `setPackage()` to prevent telemetry sniffing; boot receiver is properly exported for OS delivery.
+
+### What's new in v1.7.4
 
 - **Widget on/off toggle:** the 4×1 widget now controls the VPN directly — tap **ON**/**OFF** to connect or disconnect without opening BeeVPN. Speed and latency stay visible.
 
