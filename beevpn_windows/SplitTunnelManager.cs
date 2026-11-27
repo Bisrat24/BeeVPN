@@ -52,6 +52,12 @@ namespace BeeVPN
                     if (s != null)
                     {
                         s.SelectedApps ??= new List<SelectedApp>();
+                        // Mutual exclusivity: FullTunnel (Wintun) vs IsSplitTunnel (App routing).
+                        // Clean up legacy configurations where both flags were accidentally enabled.
+                        if (s.FullTunnel && s.IsSplitTunnel)
+                        {
+                            s.FullTunnel = false;
+                        }
                         return s;
                     }
                 }
@@ -350,7 +356,7 @@ namespace BeeVPN
                         var psi = new ProcessStartInfo
                         {
                             FileName = p,
-                            Arguments = $"--proxy-server=\"socks5://127.0.0.1:{socksPort}\" --user-data-dir=\"{profileDir}\" --no-first-run",
+                            Arguments = $"--proxy-server=\"socks5://127.0.0.1:{socksPort}\" --host-resolver-rules=\"MAP * ~NOTFOUND , EXCLUDE 127.0.0.1\" --user-data-dir=\"{profileDir}\" --no-first-run",
                             UseShellExecute = true
                         };
                         Process.Start(psi);

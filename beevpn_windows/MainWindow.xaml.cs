@@ -407,9 +407,15 @@ namespace BeeVPN
             if (_suppressOptionSave || !IsLoaded) return;
 
             _fullTunnel = chkFullTunnel.IsChecked == true;
+            if (_fullTunnel)
+            {
+                _isSplitTunnel = false;
+                SplitTunnelManager.Settings.IsSplitTunnel = false;
+            }
             SplitTunnelManager.Settings.FullTunnel = _fullTunnel;
             SplitTunnelManager.SaveSettings();
             UpdateFullTunnelUi();
+            UpdateSplitTunnelUi();
             UpdateOptionAvailability();
 
             AppendLog("UI", _fullTunnel
@@ -666,7 +672,18 @@ namespace BeeVPN
         {
             Dispatcher.Invoke(() =>
             {
-                if (_isConnected || _isIntentionalStop) return;
+                if (_isIntentionalStop) return;
+
+                // Update server cards with resolved region and protocol
+                tvServerTitle.Text = $"Psiphon Fleet ({region})";
+                tvServerSub.Text = $"Connected via {protocol}";
+
+                if (_isConnected)
+                {
+                    AppendLog("STATUS", $"Tunnel routed via {region} ({protocol}).");
+                    return;
+                }
+
                 _connectTimeoutTimer.Stop();
                 _isConnected = true;
                 _isConnecting = false;
@@ -727,9 +744,17 @@ namespace BeeVPN
             {
                 tvDialogSocksInfo.Text = $"SOCKS5: 127.0.0.1:{socksPort} | HTTP: {httpPort}";
 
-                if (_isConnected && _fullTunnel && !_fullTunnelFallback)
+                if (_isConnected)
                 {
-                    TryStartFullTunnel();
+                    if (_fullTunnel && !_fullTunnelFallback)
+                    {
+                        TryStartFullTunnel();
+                    }
+                    else if (!_isSplitTunnel && !ProxyManager.IsProxyActive && httpPort > 0)
+                    {
+                        ProxyManager.EnableSystemProxy("127.0.0.1", httpPort);
+                        AppendLog("PROXY", $"Windows System Proxy active on 127.0.0.1:{httpPort} (apps that honor system proxy settings)");
+                    }
                 }
             });
         }
@@ -1084,6 +1109,7 @@ namespace BeeVPN
             chkSettingsFast.IsChecked = IsFastProfileSelected();
             chkSettingsFullTunnel.IsChecked = _fullTunnel;
             chkSettingsSplitTunnel.IsChecked = _isSplitTunnel;
+            chkSettingsFast.IsEnabled = !_fullTunnel;
 
             comboSettingsRegion.Items.Clear();
             comboSettingsRegion.Items.Add(CreateOptionItem("Auto (Fastest)"));
@@ -1150,6 +1176,7 @@ namespace BeeVPN
             bool fast = chkSettingsFast.IsChecked == true;
             bool full = chkSettingsFullTunnel.IsChecked == true;
             bool split = chkSettingsSplitTunnel.IsChecked == true;
+            if (full && split) split = false;
             string region = GetSettingsRegion();
 
             SplitTunnelManager.Settings.FastProtocols = fast;
@@ -1316,9 +1343,17 @@ namespace BeeVPN
         private void BtnSaveSplitDialog_Click(object sender, RoutedEventArgs e)
         {
             _isSplitTunnel = rbSplitTunnel.IsChecked == true;
+            if (_isSplitTunnel)
+            {
+                _fullTunnel = false;
+                chkFullTunnel.IsChecked = false;
+                SplitTunnelManager.Settings.FullTunnel = false;
+                UpdateFullTunnelUi();
+            }
             PersistSelectedApps();
             SplitTunnelManager.SaveSettings(_isSplitTunnel);
             UpdateSplitTunnelUi();
+            UpdateOptionAvailability();
             dialogSplitTunnel.Visibility = Visibility.Collapsed;
 
             AppendLog("UI", $"App routing updated: {(_isSplitTunnel ? "Split Tunnel (Specific apps only)" : "Full Tunnel (all apps that use the system proxy)")}");
@@ -1506,6 +1541,13 @@ namespace BeeVPN
             string line = $"[{time}] {tag,-7} {msg}";
             _logEntries.Add((tag, msg, line));
             while (_logEntries.Count > 1000) _logEntries.RemoveAt(0);
+
+            try
+            {
+                string logFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BeeVPN", "beevpn.log");
+                File.AppendAllText(logFile, line + Environment.NewLine);
+            }
+            catch {}
 
             string filter = (logFilter?.SelectedItem as ComboBoxItem)?.Content as string ?? "All";
             if (txtLogs != null && LogPassesFilter(tag, filter))

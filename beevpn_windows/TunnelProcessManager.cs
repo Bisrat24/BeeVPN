@@ -25,6 +25,9 @@ namespace BeeVPN
         public bool IsRunning => _tunnelProcess != null && !_tunnelProcess.HasExited;
         public bool IsTunnelActive { get; private set; } = false;
 
+        private string _connectedRegion = "";
+        private string _connectedProtocol = "";
+
         public event Action<string, string>? LogMessage;
         public event Action<int, int>? PortsReady;
         public event Action<string, string>? TunnelConnected;
@@ -73,6 +76,8 @@ namespace BeeVPN
             SocksPort = 0;
             HttpPort = 0;
             IsTunnelActive = false;
+            _connectedRegion = "";
+            _connectedProtocol = "";
 
             var psi = new ProcessStartInfo
             {
@@ -129,6 +134,8 @@ namespace BeeVPN
                 IsTunnelActive = false;
                 SocksPort = 0;
                 HttpPort = 0;
+                _connectedRegion = "";
+                _connectedProtocol = "";
             }
         }
 
@@ -192,12 +199,16 @@ namespace BeeVPN
                     case "ConnectingServer":
                         string cr = data.TryGetProperty("region", out var reg) ? reg.GetString() ?? "Auto" : "Auto";
                         string cp = data.TryGetProperty("protocol", out var proto) ? proto.GetString() ?? "OSSH" : "OSSH";
+                        _connectedRegion = cr;
+                        _connectedProtocol = cp;
                         Log("PROBE", $"Connecting to server (region={cr}, proto={cp})...");
                         break;
 
                     case "ConnectedServer":
                         string crConn = data.TryGetProperty("region", out var rConn) ? rConn.GetString() ?? "Global" : "Global";
                         string cpConn = data.TryGetProperty("protocol", out var pConn) ? pConn.GetString() ?? "OSSH" : "OSSH";
+                        _connectedRegion = crConn;
+                        _connectedProtocol = cpConn;
                         Log("ACTIVE", $"Connected to {crConn} server via {cpConn}");
                         if (!IsTunnelActive)
                         {
@@ -206,13 +217,39 @@ namespace BeeVPN
                         }
                         break;
 
-                    case "ActiveTunnel":
-                    case "Tunnels":
-                        Log("STATUS", "Encrypted tunnel online and routing traffic.");
+                    case "ConnectedServerRegion":
+                        string srvRegion = data.TryGetProperty("serverRegion", out var sr) ? sr.GetString() ?? "Global" : "Global";
+                        _connectedRegion = srvRegion;
+                        Log("ACTIVE", $"Connected server region: {srvRegion}");
                         if (!IsTunnelActive)
                         {
                             IsTunnelActive = true;
-                            TunnelConnected?.Invoke("Auto", "Psiphon");
+                            TunnelConnected?.Invoke(srvRegion, !string.IsNullOrEmpty(_connectedProtocol) ? _connectedProtocol : "OSSH");
+                        }
+                        else
+                        {
+                            TunnelConnected?.Invoke(srvRegion, !string.IsNullOrEmpty(_connectedProtocol) ? _connectedProtocol : "OSSH");
+                        }
+                        break;
+
+                    case "ActiveTunnel":
+                        string activeProto = data.TryGetProperty("protocol", out var ap) ? ap.GetString() ?? "OSSH" : "OSSH";
+                        _connectedProtocol = activeProto;
+                        Log("STATUS", $"Encrypted tunnel active via {activeProto}.");
+                        if (!IsTunnelActive)
+                        {
+                            IsTunnelActive = true;
+                            TunnelConnected?.Invoke(!string.IsNullOrEmpty(_connectedRegion) ? _connectedRegion : "Auto", activeProto);
+                        }
+                        break;
+
+                    case "Tunnels":
+                        int tunnelCount = data.TryGetProperty("count", out var tc) ? tc.GetInt32() : 0;
+                        Log("STATUS", $"Encrypted tunnel pool online ({tunnelCount} active).");
+                        if (!IsTunnelActive && tunnelCount > 0)
+                        {
+                            IsTunnelActive = true;
+                            TunnelConnected?.Invoke(!string.IsNullOrEmpty(_connectedRegion) ? _connectedRegion : "Auto", !string.IsNullOrEmpty(_connectedProtocol) ? _connectedProtocol : "Psiphon");
                         }
                         break;
 

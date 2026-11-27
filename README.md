@@ -4,11 +4,19 @@
 
 Designed for speed, resilience against deep-packet inspection (DPI), and modern user ergonomics, BeeVPN provides both full-device tunneling and granular split-tunnel application routing.
 
-> **Current release: v1.7.5** — see [What's new in v1.7.5](#-whats-new-in-v175) and the [CHANGELOG](CHANGELOG.md).
+> **Current release: v1.7.6** — see [What's new in v1.7.6](#-whats-new-in-v176) and the [CHANGELOG](CHANGELOG.md).
 
 ---
 
-## 🆕 What's new in v1.7.5
+## 🆕 What's new in v1.7.6
+
+- **Windows proxy activation fix:** eliminated event race between `OnPortsReady` and `OnTunnelConnected` where Windows System Proxy failed to enable on connect.
+- **Dynamic core notice parsing:** added handlers for `ConnectedServerRegion` and `ActiveTunnel` protocol notices to dynamically capture exit regions (e.g., DE, NL) and protocols (TLS-OSSH).
+- **Settings conflict sanitization:** `SplitTunnelManager` now enforces mutual exclusivity between Wintun Full Tunnel and App Split Tunnel, repairing legacy configurations where both flags were active.
+- **Chromium DNS leak protection:** appended `--host-resolver-rules="MAP * ~NOTFOUND , EXCLUDE 127.0.0.1"` when launching Chrome, Edge, or Brave via split tunnel to prevent ISP DNS leaks.
+- **Fresh Windows release deployment:** terminated stale desktop background locks and deployed v1.7.6 binaries to `BeeVPN-Windows/`.
+
+### What's new in v1.7.5
 
 - **Windows split tunnel enhancements:** Start Menu shortcuts are now scanned for user-installed desktop apps; uninstaller/updater executables are automatically filtered out.
 - **Isolated browser coexistence:** launching isolated Chrome/Edge/Brave instances through the proxy now works seamlessly even when the normal un-proxied browser is already running.

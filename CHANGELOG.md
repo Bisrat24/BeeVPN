@@ -4,6 +4,17 @@ All notable changes to the BeeVPN project (both Android and Windows platforms) a
 
 ---
 
+## [v1.7.6] - 2026-11-27
+
+### 🪟 Windows: connection reliability & proxy routing fixes
+- **Windows system proxy activation:** fixed an event race condition where `OnPortsReady` arrived before `OnTunnelConnected`, causing `ProxyManager.EnableSystemProxy()` to be bypassed. Both handlers now ensure the WinINet proxy is registered as soon as the HTTP port and tunnel are ready.
+- **Psiphon core notice parsing:** added direct parsing for `ConnectedServerRegion` (`data.serverRegion`) and `ActiveTunnel` (`data.protocol`), allowing dynamic country code and protocol detection without hardcoded fallbacks.
+- **Settings conflict sanitization:** `SplitTunnelManager.LoadSettings()` automatically sanitizes conflicted configurations where both `FullTunnel` and `IsSplitTunnel` were `true`, ensuring default circumvention mode works without administrator UAC prompts.
+- **Chromium DNS leak prevention:** added `--host-resolver-rules="MAP * ~NOTFOUND , EXCLUDE 127.0.0.1"` to Chromium app launches in split tunnel mode, eliminating local DNS leaks under censorship.
+- **Binary deployment:** replaced stale Nov 18 binaries in `BeeVPN-Windows/` with fresh v1.7.6 builds.
+
+---
+
 ## [v1.7.5] - 2026-11-27
 
 ### 🪟 Windows: split tunnel & app picker enhancements
