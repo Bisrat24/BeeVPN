@@ -4,7 +4,24 @@ All notable changes to the BeeVPN project (both Android and Windows platforms) a
 
 ---
 
-## [v1.7.6] - 2026-11-27
+## [v1.8.0] - 2026-12-06
+
+### 📱 Android: widget ON/OFF slider & instant sync
+- **Visual ON/OFF sliding switch (`widget_layout.xml`, `BeeVpnWidget.java`):** replaced the static `"ON"`/`"OFF"` pill button with a `RemoteViews`-compatible sliding track+thumb control (left slate `OFF`, centered amber connecting/stopping, right green/gold `ON`).
+- **Fixed stale `"ON"` state when VPN is off:** state transitions (`connected`, `connecting`, `mode`) bypass both the stats throttle (lowered to 1s) and screen-off checks, `stopVpnInternal()` commits zeroed stats synchronously and invokes `BeeVpnWidget.refreshAll()` directly, `BeeVpnWidget` reconciles snapshots against live service state, and `BeeVpnService` / `BeeVpnBootReceiver` refresh on `ACTION_SCREEN_ON`, `ACTION_BOOT_COMPLETED`, and `ACTION_MY_PACKAGE_REPLACED`.
+- **Zero-flash widget tap (`WidgetToggleActivity.java`, `AndroidManifest.xml`):** isolated task affinity (`android:taskAffinity=""`), disabled activity transitions, added 600ms tap debouncing, and rendered immediate optimistic slider feedback.
+
+### 📱 Android: GitHub Releases self-updater (`GitHubUpdater.java`, `UpdateInstallReceiver.java`)
+- Added manual and rate-limited (24h) checks against `https://api.github.com/repos/Bisrat24/BeeVPN/releases/latest` with numeric SemVer comparison.
+- Downloads `.apk` release assets to app cache with live progress, verifies size and `com.beevpn` package identity, and installs via `android.content.pm.PackageInstaller` (`REQUEST_INSTALL_PACKAGES`).
+
+### 📱 Android: UI & UX polish (`activity_main.xml`, `activity_settings.xml`, `activity_logs.xml`)
+- Surfaced connected exit region (`PSIPHON · <REGION>`) on the main dashboard and removed redundant `DL`/`UL` stat prefixes inside labeled `DOWNLOAD`/`UPLOAD` columns.
+- Replaced `"← BACK"` and `"APP"` text placeholders with clean vector icons (`ic_back`, `ic_apps`, `ic_update`), consolidated duplicate protocol profile controls in Settings, added an App Updates card, and animated the drawer backdrop alpha.
+
+---
+
+## [v1.7.6] - 2026-12-06
 
 ### 🪟 Windows: connection reliability & proxy routing fixes
 - **Windows system proxy activation:** fixed an event race condition where `OnPortsReady` arrived before `OnTunnelConnected`, causing `ProxyManager.EnableSystemProxy()` to be bypassed. Both handlers now ensure the WinINet proxy is registered as soon as the HTTP port and tunnel are ready.

@@ -41,6 +41,8 @@ public class MainActivity extends Activity {
     private TextView mTvUploadSpeed;
     private TextView mTvLatency;
     private TextView mTvVersion;
+    private TextView mTvDrawerVersion;
+    private TextView mTvUpdateBadge;
     private Button mBtnToggleVpn;
     private Spinner mSpinnerMode;
     private android.animation.ObjectAnimator mPulseAnimator;
@@ -54,6 +56,7 @@ public class MainActivity extends Activity {
     private int mSelectedMode = BeeVpnService.MODE_PSIPHON;
     private int mActiveMode = BeeVpnService.MODE_PSIPHON;
     private String mStatusNotice = null;
+    private String mConnectedRegion = "";
 
     private final BroadcastReceiver mStatusReceiver = new BroadcastReceiver() {
         @Override
@@ -64,6 +67,8 @@ public class MainActivity extends Activity {
             int latency = intent.getIntExtra(BeeVpnService.EXTRA_LATENCY, -1);
             mActiveMode = intent.getIntExtra(BeeVpnService.EXTRA_ACTIVE_MODE, mSelectedMode);
             mStatusNotice = intent.getStringExtra(BeeVpnService.EXTRA_NOTICE);
+            String region = intent.getStringExtra(BeeVpnService.EXTRA_CONNECTED_REGION);
+            mConnectedRegion = region == null ? "" : region;
             updateUiState(isConnected, isConnecting,
                     intent.getStringExtra(BeeVpnService.EXTRA_STATUS_MSG),
                     intent.getLongExtra(BeeVpnService.EXTRA_DURATION, 0),
@@ -88,6 +93,8 @@ public class MainActivity extends Activity {
         mTvUploadSpeed = findViewById(R.id.tv_upload_speed);
         mTvLatency = findViewById(R.id.tv_latency);
         mTvVersion = findViewById(R.id.tv_version);
+        mTvDrawerVersion = findViewById(R.id.tv_drawer_version);
+        mTvUpdateBadge = findViewById(R.id.tv_update_badge);
         mBtnToggleVpn = findViewById(R.id.btn_toggle_vpn);
         mSpinnerMode = findViewById(R.id.spinner_mode);
 
@@ -115,15 +122,26 @@ public class MainActivity extends Activity {
                 null, 0, 0, 0, -1);
         showVersion();
         handleShortcutIntent(getIntent());
+
+        GitHubUpdater.cleanupCachedApk(this);
+        updateUpdateBadge(GitHubUpdater.hasCachedUpdate(this));
+        GitHubUpdater.checkSilentlyIfDue(this, (available, tag) ->
+                runOnUiThread(() -> updateUpdateBadge(available)));
     }
 
     private void showVersion() {
-        if (mTvVersion == null) return;
-        try {
-            String version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
-            mTvVersion.setText(getString(R.string.about_version, version == null ? "?" : version));
-        } catch (Exception e) {
-            mTvVersion.setText("");
+        String version = GitHubUpdater.getCurrentVersionName(this);
+        if (mTvVersion != null) {
+            mTvVersion.setText(getString(R.string.about_version, version));
+        }
+        if (mTvDrawerVersion != null) {
+            mTvDrawerVersion.setText("v" + version);
+        }
+    }
+
+    private void updateUpdateBadge(boolean available) {
+        if (mTvUpdateBadge != null) {
+            mTvUpdateBadge.setVisibility(available ? View.VISIBLE : View.GONE);
         }
     }
 
@@ -146,6 +164,14 @@ public class MainActivity extends Activity {
                 startActivity(new Intent(this, LogsActivity.class));
             });
         }
+        View btnUpdates = findViewById(R.id.btn_check_updates);
+        if (btnUpdates != null) {
+            btnUpdates.setOnClickListener(v -> {
+                setDrawerOpen(false);
+                GitHubUpdater.checkAndPrompt(this, () ->
+                        updateUpdateBadge(GitHubUpdater.hasCachedUpdate(this)));
+            });
+        }
     }
 
     private void setDrawerOpen(boolean open) {
@@ -157,7 +183,19 @@ public class MainActivity extends Activity {
             mDrawerPanel.animate().translationX(open ? 0f : -mDrawerWidthPx).setDuration(220).start();
         }
         if (mBackdrop != null) {
-            mBackdrop.setVisibility(open ? View.VISIBLE : View.GONE);
+            mBackdrop.animate().cancel();
+            if (open) {
+                mBackdrop.setAlpha(0f);
+                mBackdrop.setVisibility(View.VISIBLE);
+                mBackdrop.animate().alpha(1f).setDuration(220).start();
+            } else {
+                mBackdrop.animate().alpha(0f).setDuration(220)
+                        .withEndAction(() -> {
+                            if (!mDrawerOpen && mBackdrop != null) {
+                                mBackdrop.setVisibility(View.GONE);
+                            }
+                        }).start();
+            }
         }
     }
 
@@ -207,8 +245,17 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(mStatusReceiver, filter, 4);
         else registerReceiver(mStatusReceiver, filter);
         syncActiveMode();
+        SharedPreferences snap = getSharedPreferences(BeeVpnService.PREF_SNAPSHOT, MODE_PRIVATE);
+        mConnectedRegion = BeeVpnService.isRunning()
+                ? snap.getString(BeeVpnService.SNAP_CONNECTED_REGION, "") : "";
         updateUiState(BeeVpnService.isRunning(), BeeVpnService.isConnecting(),
-                null, 0, 0, 0, -1);
+                null,
+                BeeVpnService.isRunning() ? snap.getLong(BeeVpnService.SNAP_DURATION, 0) : 0,
+                BeeVpnService.isRunning() ? snap.getLong(BeeVpnService.SNAP_RX_SPEED, 0) : 0,
+                BeeVpnService.isRunning() ? snap.getLong(BeeVpnService.SNAP_TX_SPEED, 0) : 0,
+                BeeVpnService.isRunning() ? snap.getInt(BeeVpnService.SNAP_LATENCY, -1) : -1);
+        updateUpdateBadge(GitHubUpdater.hasCachedUpdate(this));
+        BeeVpnWidget.refreshAll(this);
     }
 
     @Override
@@ -280,7 +327,14 @@ public class MainActivity extends Activity {
                     dnsOnly ? R.drawable.badge_dns_bg : R.drawable.badge_connected_bg,
                     dnsOnly ? R.color.bee_gold : R.color.status_connected);
 
-            String modeName = statusMsg != null ? statusMsg : (dnsOnly ? "DNS-ONLY MODE" : "PSIPHON ACTIVE");
+            String modeName;
+            if (dnsOnly) {
+                modeName = statusMsg != null ? statusMsg : "DNS-ONLY MODE";
+            } else if (mConnectedRegion != null && !mConnectedRegion.isEmpty()) {
+                modeName = "PSIPHON · " + mConnectedRegion.toUpperCase(Locale.US);
+            } else {
+                modeName = statusMsg != null ? statusMsg : "PSIPHON ACTIVE";
+            }
             setText(mTvConnectionState, modeName.toUpperCase(Locale.US),
                     resolveColor(dnsOnly ? R.color.bee_gold : R.color.status_connected));
             setText(mTvHint, dnsOnly
@@ -291,8 +345,8 @@ public class MainActivity extends Activity {
             long mins = (durationSec % 3600) / 60;
             long secs = durationSec % 60;
             setText(mTvDuration, String.format(Locale.US, "%02d:%02d:%02d", hrs, mins, secs));
-            setText(mTvDownloadSpeed, "DL " + BeeVpnService.formatSpeed(rxSpeed));
-            setText(mTvUploadSpeed, "UL " + BeeVpnService.formatSpeed(txSpeed));
+            setText(mTvDownloadSpeed, BeeVpnService.formatSpeed(rxSpeed));
+            setText(mTvUploadSpeed, BeeVpnService.formatSpeed(txSpeed));
             setLatency(latency);
             setModeEnabled(false);
         } else if (isConnecting) {
@@ -304,13 +358,14 @@ public class MainActivity extends Activity {
                     resolveColor(R.color.bee_gold));
             setText(mTvHint, "Negotiating handshake with server fleet...");
             setText(mTvDuration, "00:00:00");
-            setText(mTvDownloadSpeed, "DL 0.0 KB/s");
-            setText(mTvUploadSpeed, "UL 0.0 KB/s");
+            setText(mTvDownloadSpeed, "0.0 KB/s");
+            setText(mTvUploadSpeed, "0.0 KB/s");
             setText(mTvLatency, "Probing", resolveColor(R.color.bee_gold));
             setModeEnabled(false);
         } else {
             stopConnectPulse();
             mActiveMode = mSelectedMode;
+            mConnectedRegion = "";
             setButtonState(R.string.connect, R.drawable.btn_connect_bg);
 
             setBadgeState(getString(R.string.status_not_connected), R.drawable.badge_status_bg,
@@ -318,8 +373,8 @@ public class MainActivity extends Activity {
             setText(mTvConnectionState, "DISCONNECTED", resolveColor(R.color.text_dim));
             setText(mTvHint, getString(R.string.protection_idle));
             setText(mTvDuration, "00:00:00");
-            setText(mTvDownloadSpeed, "DL 0.0 KB/s");
-            setText(mTvUploadSpeed, "UL 0.0 KB/s");
+            setText(mTvDownloadSpeed, "0.0 KB/s");
+            setText(mTvUploadSpeed, "0.0 KB/s");
             setText(mTvLatency, "Idle", resolveColor(R.color.text_dim));
             setModeEnabled(true);
         }
@@ -436,13 +491,17 @@ public class MainActivity extends Activity {
     private void startConnectPulse() {
         if (mBtnToggleVpn == null) return;
         if (mPulseAnimator == null) {
-            mPulseAnimator = android.animation.ObjectAnimator.ofFloat(mBtnToggleVpn, "scaleX", 1.0f, 1.06f, 1.0f);
+            mPulseAnimator = android.animation.ObjectAnimator.ofFloat(mBtnToggleVpn, "scaleX", 1.0f, 1.05f, 1.0f);
             mPulseAnimator.setDuration(1100);
             mPulseAnimator.setRepeatCount(android.animation.ValueAnimator.INFINITE);
             mPulseAnimator.setRepeatMode(android.animation.ValueAnimator.RESTART);
             mPulseAnimator.addUpdateListener(anim -> {
                 if (mBtnToggleVpn != null) {
-                    mBtnToggleVpn.setScaleY((Float) anim.getAnimatedValue());
+                    float s = (Float) anim.getAnimatedValue();
+                    mBtnToggleVpn.setScaleY(s);
+                    // Subtle breathing alpha between 1.0 and 0.85 while connecting.
+                    float t = (s - 1.0f) / 0.05f;
+                    mBtnToggleVpn.setAlpha(1.0f - 0.15f * t);
                 }
             });
         }
@@ -454,6 +513,7 @@ public class MainActivity extends Activity {
         if (mBtnToggleVpn != null) {
             mBtnToggleVpn.setScaleX(1.0f);
             mBtnToggleVpn.setScaleY(1.0f);
+            mBtnToggleVpn.setAlpha(1.0f);
         }
     }
 }

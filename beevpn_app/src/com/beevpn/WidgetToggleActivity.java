@@ -6,27 +6,42 @@ import android.content.SharedPreferences;
 import android.net.VpnService;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 
 /**
- * Invisible helper behind the widget on/off toggle. It performs the one-time
- * VPN permission request if needed, then starts or stops the tunnel and exits,
- * so the widget tap never opens the full app.
+ * Invisible helper behind the widget sliding ON/OFF switch.
+ * Handles the one-time VPN permission prompt when required, toggles the tunnel,
+ * gives immediate slider feedback, and exits without flashing MainActivity.
  */
 public class WidgetToggleActivity extends Activity {
 
     private static final int REQUEST_VPN_PERMISSION = 3101;
+    private static final long DEBOUNCE_MS = 600L;
+    private static long sLastTapMs = 0L;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        overridePendingTransition(0, 0);
         super.onCreate(savedInstanceState);
 
+        long now = SystemClock.elapsedRealtime();
+        if (now - sLastTapMs < DEBOUNCE_MS) {
+            finishSilent();
+            return;
+        }
+        sLastTapMs = now;
+
         if (BeeVpnService.isRunning() || BeeVpnService.isConnecting()) {
+            BeeVpnWidget.showOptimisticTransition(this, false);
             Intent stop = new Intent(this, BeeVpnService.class);
             stop.setAction(BeeVpnService.ACTION_DISCONNECT);
             startService(stop);
-            finish();
+            finishSilent();
             return;
         }
+
+        // Reconcile stale widget display before prompting/connecting.
+        BeeVpnWidget.refreshAll(this);
 
         Intent prepare = VpnService.prepare(this);
         if (prepare != null) {
@@ -34,7 +49,7 @@ public class WidgetToggleActivity extends Activity {
             return;
         }
         startTunnel();
-        finish();
+        finishSilent();
     }
 
     @Override
@@ -42,11 +57,14 @@ public class WidgetToggleActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQUEST_VPN_PERMISSION && resultCode == RESULT_OK) {
             startTunnel();
+        } else {
+            BeeVpnWidget.refreshAll(this);
         }
-        finish();
+        finishSilent();
     }
 
     private void startTunnel() {
+        BeeVpnWidget.showOptimisticTransition(this, true);
         SharedPreferences prefs = getSharedPreferences("beevpn_prefs", MODE_PRIVATE);
         Intent connect = new Intent(this, BeeVpnService.class);
         connect.setAction(BeeVpnService.ACTION_CONNECT);
@@ -57,5 +75,10 @@ public class WidgetToggleActivity extends Activity {
         } else {
             startService(connect);
         }
+    }
+
+    private void finishSilent() {
+        finish();
+        overridePendingTransition(0, 0);
     }
 }

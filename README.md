@@ -4,11 +4,17 @@
 
 Designed for speed, resilience against deep-packet inspection (DPI), and modern user ergonomics, BeeVPN provides both full-device tunneling and granular split-tunnel application routing.
 
-> **Current release: v1.7.6** — see [What's new in v1.7.6](#-whats-new-in-v176) and the [CHANGELOG](CHANGELOG.md).
+> **Current release: v1.8.0 (Android) / v1.7.6 (Windows)** — see [What's new in v1.8.0](#-whats-new-in-v180) and the [CHANGELOG](CHANGELOG.md).
 
 ---
 
-## 🆕 What's new in v1.7.6
+## 🆕 What's new in v1.8.0
+
+- **4×1 Widget ON/OFF sliding switch & instant sync (Android):** replaced the static pill button with a responsive sliding track+thumb switch (slate OFF, amber transitioning, green/gold ON), isolated `WidgetToggleActivity` task affinity so widget taps never flash the main app, bypassed throttling and screen-off skipping on state transitions, reconciled stale snapshots against live service state, and added `SCREEN_ON`/`MY_PACKAGE_REPLACED` refreshes so the widget never stays stuck on `ON`.
+- **In-app GitHub Releases updater (Android):** checks `Bisrat24/BeeVPN` GitHub Releases from the navigation drawer (`NEW` badge on silent 24h check) or Settings, previews release notes and APK size, downloads with live progress, verifies package identity, and installs cleanly via Android `PackageInstaller`.
+- **Android UI polish:** surfaced live exit region (`PSIPHON · DE`) on the main dashboard, removed redundant `DL`/`UL` stat prefixes, added vector icons in Settings/Logs replacing prototype `"APP"`/`"← BACK"` text, consolidated duplicate protocol controls, and added smooth backdrop fade animations to the drawer.
+
+### What's new in v1.7.6
 
 - **Windows proxy activation fix:** eliminated event race between `OnPortsReady` and `OnTunnelConnected` where Windows System Proxy failed to enable on connect.
 - **Dynamic core notice parsing:** added handlers for `ConnectedServerRegion` and `ActiveTunnel` protocol notices to dynamically capture exit regions (e.g., DE, NL) and protocols (TLS-OSSH).

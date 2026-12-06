@@ -82,8 +82,8 @@ public class SettingsActivity extends Activity {
     private TextView mTvServerSub;
     private View mCardAppRouting;
     private TextView mTvAppRoutingSub;
+    private TextView mTvUpdatesSub;
 
-    private CheckBox mCbFast;
     private CheckBox mCbAutoReconnect;
     private CheckBox mCbRestoreOnBoot;
     private boolean mSuppressCheckboxListeners = false;
@@ -120,7 +120,7 @@ public class SettingsActivity extends Activity {
         mTvServerSub = findViewById(R.id.tv_server_sub);
         mCardAppRouting = findViewById(R.id.card_app_routing);
         mTvAppRoutingSub = findViewById(R.id.tv_app_routing_sub);
-        mCbFast = findViewById(R.id.cb_fast_protocols);
+        mTvUpdatesSub = findViewById(R.id.tv_updates_sub);
         mCbAutoReconnect = findViewById(R.id.cb_auto_reconnect);
         mCbRestoreOnBoot = findViewById(R.id.cb_restore_on_boot);
 
@@ -159,31 +159,34 @@ public class SettingsActivity extends Activity {
         View btnCopyInfo = findViewById(R.id.btn_copy_info);
         if (btnCopyInfo != null) btnCopyInfo.setOnClickListener(v -> copyConnectionInfo());
 
+        View btnUpdates = findViewById(R.id.btn_check_updates);
+        if (btnUpdates != null) {
+            btnUpdates.setOnClickListener(v ->
+                    GitHubUpdater.checkAndPrompt(this, this::refreshUpdateSubtitle));
+        }
+
         updateAppRoutingSubtitle();
+        refreshUpdateSubtitle();
+    }
+
+    private void refreshUpdateSubtitle() {
+        if (mTvUpdatesSub == null) return;
+        String current = GitHubUpdater.getCurrentVersionName(this);
+        if (GitHubUpdater.hasCachedUpdate(this)) {
+            String tag = getSharedPreferences("beevpn_updater", MODE_PRIVATE).getString("latest_tag", "");
+            mTvUpdatesSub.setText("Installed: v" + current + " · Update available: " + tag);
+            mTvUpdatesSub.setTextColor(resolveColor(R.color.status_connected));
+        } else {
+            mTvUpdatesSub.setText("Installed: v" + current + " · github.com/Bisrat24/BeeVPN");
+            mTvUpdatesSub.setTextColor(resolveColor(R.color.text_dim));
+        }
     }
 
     private void setupCheckboxes() {
         SharedPreferences prefs = getSharedPreferences(PREF_NAME, MODE_PRIVATE);
-        if (mCbFast != null) mCbFast.setChecked(prefs.getBoolean(KEY_FAST_PROTOCOLS, true));
         if (mCbAutoReconnect != null) mCbAutoReconnect.setChecked(prefs.getBoolean(KEY_AUTO_RECONNECT, true));
         if (mCbRestoreOnBoot != null) mCbRestoreOnBoot.setChecked(prefs.getBoolean(KEY_RESTORE_ON_BOOT, true));
 
-        if (mCbFast != null) {
-            mCbFast.setOnCheckedChangeListener((button, checked) -> {
-                if (mSuppressCheckboxListeners) return;
-                getSharedPreferences(PREF_NAME, MODE_PRIVATE).edit()
-                        .putBoolean(KEY_FAST_PROTOCOLS, checked).apply();
-                if (mSpinnerProtocol != null && mSpinnerProtocol.getSelectedItemPosition() != (checked ? 1 : 0)) {
-                    mSpinnerProtocol.setSelection(checked ? 1 : 0, false);
-                }
-                LogManager.log("UI", checked
-                        ? "Protocol profile: Fast (OSSH + TLS-OSSH)"
-                        : "Protocol profile: Compatible (all protocols)");
-                if (checked) {
-                    Toast.makeText(this, "Fast mode can fail on heavily filtered networks", Toast.LENGTH_LONG).show();
-                }
-            });
-        }
         if (mCbAutoReconnect != null) {
             mCbAutoReconnect.setOnCheckedChangeListener((button, checked) -> {
                 if (mSuppressCheckboxListeners) return;
@@ -205,7 +208,6 @@ public class SettingsActivity extends Activity {
     private void refreshCheckboxStates() {
         SharedPreferences prefs = getSharedPreferences(PREF_NAME, MODE_PRIVATE);
         mSuppressCheckboxListeners = true;
-        if (mCbFast != null) mCbFast.setChecked(prefs.getBoolean(KEY_FAST_PROTOCOLS, true));
         if (mCbAutoReconnect != null) mCbAutoReconnect.setChecked(prefs.getBoolean(KEY_AUTO_RECONNECT, true));
         if (mCbRestoreOnBoot != null) mCbRestoreOnBoot.setChecked(prefs.getBoolean(KEY_RESTORE_ON_BOOT, true));
         mSuppressCheckboxListeners = false;
@@ -222,6 +224,7 @@ public class SettingsActivity extends Activity {
         updateAppRoutingSubtitle();
         updateOptionAvailability();
         refreshCheckboxStates();
+        refreshUpdateSubtitle();
     }
 
     @Override
@@ -260,7 +263,6 @@ public class SettingsActivity extends Activity {
                 boolean fastProfile = position == 1;
                 getSharedPreferences(PREF_NAME, MODE_PRIVATE).edit()
                         .putBoolean(KEY_FAST_PROTOCOLS, fastProfile).apply();
-                refreshCheckboxStates();
                 LogManager.log("UI", fastProfile
                         ? "Protocol profile: Fast (OSSH + TLS-OSSH)"
                         : "Protocol profile: Compatible (all protocols)");

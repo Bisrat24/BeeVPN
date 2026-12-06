@@ -75,6 +75,7 @@ public class BeeVpnService extends VpnService {
     public static final String EXTRA_ACTIVE_MODE = "extra_active_mode";
     public static final String EXTRA_REGIONS = "extra_regions";
     public static final String EXTRA_NOTICE = "extra_notice";
+    public static final String EXTRA_CONNECTED_REGION = "extra_connected_region";
 
     // Snapshot of the latest status, consumed by the home widget and the
     // settings "copy connection summary" action.
@@ -89,6 +90,7 @@ public class BeeVpnService extends VpnService {
     public static final String SNAP_LATENCY = "latency";
     public static final String SNAP_MODE = "mode";
     public static final String SNAP_NOTICE = "notice";
+    public static final String SNAP_CONNECTED_REGION = "connected_region";
 
     private static final String CHANNEL_ID = "beevpn_channel";
     private static final String CHANNEL_ALERTS_ID = "beevpn_alerts";
@@ -168,8 +170,10 @@ public class BeeVpnService extends VpnService {
     // Transient user-facing note (e.g. "Compatible profile in use") carried in
     // status broadcasts so the UI can explain a non-obvious state change.
     private volatile String mStatusNotice = null;
+    private volatile String mConnectedRegion = "";
     private volatile boolean mNetworkLost = false;
     private BroadcastReceiver mNetworkReceiver = null;
+    private BroadcastReceiver mScreenReceiver = null;
 
     public static boolean isRunning() {
         return sIsRunning;
@@ -238,6 +242,24 @@ public class BeeVpnService extends VpnService {
         } catch (Exception e) {
             LogManager.log("WARN", "Network change monitoring unavailable: " + e.getMessage());
         }
+
+        // Refresh the home-screen widget right when the user wakes the screen so
+        // stats and state never look stale after screen-off throttling.
+        mScreenReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                if (intent != null && Intent.ACTION_SCREEN_ON.equals(intent.getAction())) {
+                    BeeVpnWidget.refreshAll(context);
+                }
+            }
+        };
+        try {
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(mScreenReceiver, new IntentFilter(Intent.ACTION_SCREEN_ON), 4);
+            } else {
+                registerReceiver(mScreenReceiver, new IntentFilter(Intent.ACTION_SCREEN_ON));
+            }
+        } catch (Exception ignored) {}
     }
 
     @Override
@@ -1009,7 +1031,11 @@ public class BeeVpnService extends VpnService {
 
                 @Override
                 public void onConnectedServerRegion(String region) {
-                    LogManager.log("REGION", "Connected to egress region: " + region);
+                    mConnectedRegion = region == null ? "" : region;
+                    LogManager.log("REGION", "Connected to egress region: " + mConnectedRegion);
+                    if (sIsRunning) {
+                        broadcastStatus(true, false, mLastStatusMsg);
+                    }
                 }
 
                 @Override
@@ -1399,6 +1425,9 @@ public class BeeVpnService extends VpnService {
         mShouldStop = true;
         mSocksPort = 0;
         mMeasuredLatencyMs = -1;
+        mRxSpeedBps = 0;
+        mTxSpeedBps = 0;
+        mConnectedRegion = "";
         mDotHealthy = false;
         mDotRetryAfterMs = 0;
         mDnsQueueWarned = false;
@@ -1505,10 +1534,12 @@ public class BeeVpnService extends VpnService {
         intent.putExtra(EXTRA_LATENCY, mMeasuredLatencyMs);
         intent.putExtra(EXTRA_ACTIVE_MODE, sCurrentMode);
         intent.putExtra(EXTRA_NOTICE, mStatusNotice);
+        intent.putExtra(EXTRA_CONNECTED_REGION, mConnectedRegion);
 
         // Same-process consumers (widget, settings) read this snapshot instead
-        // of polling the service.
-        getSharedPreferences(PREF_SNAPSHOT, MODE_PRIVATE).edit()
+        // of polling the service. Commit synchronously on disconnect so an immediate
+        // widget refresh never reads stale active state.
+        SharedPreferences.Editor snapEdit = getSharedPreferences(PREF_SNAPSHOT, MODE_PRIVATE).edit()
                 .putBoolean(SNAP_CONNECTED, isConnected)
                 .putBoolean(SNAP_CONNECTING, isConnecting)
                 .putLong(SNAP_DURATION, durationSec)
@@ -1519,10 +1550,16 @@ public class BeeVpnService extends VpnService {
                 .putInt(SNAP_LATENCY, mMeasuredLatencyMs)
                 .putInt(SNAP_MODE, sCurrentMode)
                 .putString(SNAP_NOTICE, mStatusNotice)
-                .apply();
+                .putString(SNAP_CONNECTED_REGION, mConnectedRegion);
+        if (!isConnected && !isConnecting) {
+            snapEdit.commit();
+        } else {
+            snapEdit.apply();
+        }
 
         intent.setPackage(getPackageName());
         sendBroadcast(intent);
+        BeeVpnWidget.onServiceStatusChanged(this, isConnected, isConnecting, sCurrentMode, !isConnected && !isConnecting);
     }
 
     private void createNotificationChannel() {
@@ -1594,6 +1631,10 @@ public class BeeVpnService extends VpnService {
         if (mNetworkReceiver != null) {
             try { unregisterReceiver(mNetworkReceiver); } catch (Exception ignored) {}
             mNetworkReceiver = null;
+        }
+        if (mScreenReceiver != null) {
+            try { unregisterReceiver(mScreenReceiver); } catch (Exception ignored) {}
+            mScreenReceiver = null;
         }
         stopVpn();
         super.onDestroy();

@@ -6,12 +6,28 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
 
-/** Restores a connection that was active when the device was last on. */
+/** Resets stale widget state on boot/update and optionally restores active tunnel on boot. */
 public class BeeVpnBootReceiver extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context context, Intent intent) {
-        if (intent == null || !Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) return;
+        if (intent == null) return;
+        String action = intent.getAction();
+
+        if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
+            GitHubUpdater.cleanupCachedApk(context);
+            if (!BeeVpnService.isRunning() && !BeeVpnService.isConnecting()) {
+                BeeVpnWidget.clearSnapshot(context);
+            } else {
+                BeeVpnWidget.refreshAll(context);
+            }
+            return;
+        }
+
+        if (!Intent.ACTION_BOOT_COMPLETED.equals(action)) return;
+
+        // Device just booted: any prior snapshot is guaranteed stale.
+        BeeVpnWidget.clearSnapshot(context);
 
         SharedPreferences prefs = context.getSharedPreferences("beevpn_prefs", Context.MODE_PRIVATE);
         if (!prefs.getBoolean("should_connect", false)) return;

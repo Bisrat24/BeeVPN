@@ -57,4 +57,13 @@
     <string name="latency_graph_title">LATENCY HISTORY</string>
     <string name="connection_options_title">CONNECTION OPTIONS</string>
     <string name="reliability_title">RELIABILITY</string>
+
+    <!-- v1.8.0 widget slider, UI polish & GitHub updates -->
+    <string name="menu_open">Open navigation menu</string>
+    <string name="drawer_updates">CHECK UPDATES</string>
+    <string name="update_badge_new">NEW</string>
+    <string name="protocol_hint">Fast uses OSSH + TLS-OSSH only; Compatible enables all fallback protocols.</string>
+    <string name="updates_title">APP UPDATES (GITHUB)</string>
+    <string name="updates_check">CHECK FOR UPDATES</string>
+    <string name="updates_subtitle_default">Releases from github.com/Bisrat24/BeeVPN</string>
 </resources>
