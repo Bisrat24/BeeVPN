@@ -39,6 +39,8 @@ public final class GitHubUpdater {
     public static final String REPO_RELEASES_WEB = "https://github.com/Bisrat24/BeeVPN/releases";
     private static final String LATEST_API_URL =
             "https://api.github.com/repos/Bisrat24/BeeVPN/releases/latest";
+    private static final String RELEASES_LIST_API_URL =
+            "https://api.github.com/repos/Bisrat24/BeeVPN/releases?per_page=1";
 
     private static final String PREFS = "beevpn_updater";
     private static final String KEY_LAST_CHECK_MS = "last_check_ms";
@@ -157,15 +159,28 @@ public final class GitHubUpdater {
                 if (activity.isFinishing()) return;
                 try { checkingDialog.dismiss(); } catch (Exception ignored) {}
 
-                if (finalError != null || fetched == null) {
+                if (finalError != null) {
                     String hint = BeeVpnService.isRunning()
-                            ? "Could not check updates: " + (finalError != null ? finalError : "Unknown error")
+                            ? "Could not check updates: " + finalError
                             : "Could not reach GitHub. Connect BeeVPN first if GitHub is filtered, then try again.";
                     new AlertDialog.Builder(activity)
                             .setTitle("Update Check Failed")
-                            .setMessage(hint + (finalError != null ? "\n\nDetails: " + finalError : ""))
+                            .setMessage(hint + "\n\nDetails: " + finalError)
                             .setPositiveButton("OK", null)
                             .setNeutralButton("Open Releases", (d, w) -> openUrl(activity, REPO_RELEASES_WEB))
+                            .show();
+                    return;
+                }
+
+                if (fetched == null) {
+                    clearPendingUpdateBadge(activity);
+                    if (onStatusUpdated != null) onStatusUpdated.run();
+                    new AlertDialog.Builder(activity)
+                            .setTitle("Up to Date")
+                            .setMessage("No releases are published yet on GitHub (Bisrat24/BeeVPN). You are running v"
+                                    + currentVer + ".")
+                            .setPositiveButton("OK", null)
+                            .setNeutralButton("View Releases", (d, w) -> openUrl(activity, REPO_RELEASES_WEB))
                             .show();
                     return;
                 }
@@ -360,7 +375,8 @@ public final class GitHubUpdater {
         try {
             int code = conn.getResponseCode();
             if (code == 404) {
-                throw new IOException("No releases published yet on Bisrat24/BeeVPN.");
+                // /releases/latest returns 404 if zero releases exist or only prereleases exist.
+                return fetchFirstListedRelease(currentVersion);
             }
             if (code == 403) {
                 throw new IOException("GitHub API rate limit reached. Try again later or open Releases.");
@@ -368,15 +384,38 @@ public final class GitHubUpdater {
             if (code < 200 || code >= 300) {
                 throw new IOException("GitHub API returned HTTP " + code);
             }
-            String json = readUtf8(conn.getInputStream());
-            return parseReleaseJson(json);
+            return parseReleaseObject(new JSONObject(readUtf8(conn.getInputStream())));
+        } finally {
+            conn.disconnect();
+        }
+    }
+
+    private static ReleaseInfo fetchFirstListedRelease(String currentVersion) throws Exception {
+        HttpURLConnection conn = openWithRedirects(RELEASES_LIST_API_URL, currentVersion,
+                "application/vnd.github+json");
+        try {
+            int code = conn.getResponseCode();
+            if (code == 404) return null;
+            if (code == 403) {
+                throw new IOException("GitHub API rate limit reached. Try again later or open Releases.");
+            }
+            if (code < 200 || code >= 300) {
+                throw new IOException("GitHub API returned HTTP " + code);
+            }
+            JSONArray list = new JSONArray(readUtf8(conn.getInputStream()));
+            if (list.length() == 0) return null;
+            JSONObject first = list.optJSONObject(0);
+            return first != null ? parseReleaseObject(first) : null;
         } finally {
             conn.disconnect();
         }
     }
 
     static ReleaseInfo parseReleaseJson(String json) throws Exception {
-        JSONObject root = new JSONObject(json);
+        return parseReleaseObject(new JSONObject(json));
+    }
+
+    private static ReleaseInfo parseReleaseObject(JSONObject root) throws Exception {
         String tag = root.optString("tag_name", "").trim();
         if (tag.isEmpty()) throw new IOException("Release metadata missing tag_name.");
         String notes = root.optString("body", "");
