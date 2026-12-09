@@ -40,7 +40,7 @@ public class MainActivity extends Activity {
     private TextView mTvDownloadSpeed;
     private TextView mTvUploadSpeed;
     private TextView mTvLatency;
-    private TextView mTvVersion;
+    private TextView mTvExitRegion;
     private TextView mTvDrawerVersion;
     private TextView mTvUpdateBadge;
     private Button mBtnToggleVpn;
@@ -92,7 +92,7 @@ public class MainActivity extends Activity {
         mTvDownloadSpeed = findViewById(R.id.tv_download_speed);
         mTvUploadSpeed = findViewById(R.id.tv_upload_speed);
         mTvLatency = findViewById(R.id.tv_latency);
-        mTvVersion = findViewById(R.id.tv_version);
+        mTvExitRegion = findViewById(R.id.tv_exit_region);
         mTvDrawerVersion = findViewById(R.id.tv_drawer_version);
         mTvUpdateBadge = findViewById(R.id.tv_update_badge);
         mBtnToggleVpn = findViewById(R.id.btn_toggle_vpn);
@@ -131,9 +131,6 @@ public class MainActivity extends Activity {
 
     private void showVersion() {
         String version = GitHubUpdater.getCurrentVersionName(this);
-        if (mTvVersion != null) {
-            mTvVersion.setText(getString(R.string.about_version, version));
-        }
         if (mTvDrawerVersion != null) {
             mTvDrawerVersion.setText("v" + version);
         }
@@ -318,6 +315,19 @@ public class MainActivity extends Activity {
 
     private void updateUiState(boolean isConnected, boolean isConnecting, String statusMsg,
                                long durationSec, long rxSpeed, long txSpeed, int latency) {
+        if (mTvExitRegion != null) {
+            if (isConnected) {
+                mTvExitRegion.setText(mActiveMode == BeeVpnService.MODE_CLOUDFLARE
+                        ? getString(R.string.exit_region_cloudflare)
+                        : (mConnectedRegion == null || mConnectedRegion.isEmpty()
+                                ? getString(R.string.exit_region_auto)
+                                : mConnectedRegion.toUpperCase(Locale.US)));
+            } else {
+                mTvExitRegion.setText(isConnecting
+                        ? getString(R.string.exit_region_negotiating)
+                        : getString(R.string.exit_region_auto));
+            }
+        }
         if (isConnected) {
             stopConnectPulse();
             setButtonState(R.string.disconnect, R.drawable.btn_disconnect_bg);
@@ -377,6 +387,9 @@ public class MainActivity extends Activity {
             setText(mTvUploadSpeed, "0.0 KB/s");
             setText(mTvLatency, "Idle", resolveColor(R.color.text_dim));
             setModeEnabled(true);
+        }
+        if (mTvProtectionScope != null) {
+            mTvProtectionScope.setVisibility(isConnected ? View.VISIBLE : View.GONE);
         }
         updateProtectionScope();
     }

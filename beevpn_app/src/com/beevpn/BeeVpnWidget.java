@@ -169,10 +169,14 @@ public class BeeVpnWidget extends AppWidgetProvider {
 
         int dotRes;
         int trackRes;
+        int stateText;
+        int stateColor;
         if (connected) {
             boolean dnsOnly = mode == BeeVpnService.MODE_CLOUDFLARE;
             dotRes = dnsOnly ? R.drawable.widget_dot_gold : R.drawable.widget_dot_green;
             trackRes = dnsOnly ? R.drawable.widget_track_dns : R.drawable.widget_track_on;
+            stateText = dnsOnly ? R.string.widget_state_dns : R.string.widget_state_protected;
+            stateColor = dnsOnly ? R.color.bee_gold : R.color.status_connected;
             views.setViewVisibility(R.id.widget_thumb_off, View.GONE);
             views.setViewVisibility(R.id.widget_thumb_mid, View.GONE);
             views.setViewVisibility(R.id.widget_thumb_on, View.VISIBLE);
@@ -181,6 +185,8 @@ public class BeeVpnWidget extends AppWidgetProvider {
         } else if (connecting || transitional) {
             dotRes = R.drawable.widget_dot_gold;
             trackRes = R.drawable.widget_track_connecting;
+            stateText = connecting ? R.string.widget_state_connecting : R.string.widget_state_stopping;
+            stateColor = R.color.bee_gold;
             views.setViewVisibility(R.id.widget_thumb_off, View.GONE);
             views.setViewVisibility(R.id.widget_thumb_mid, View.VISIBLE);
             views.setViewVisibility(R.id.widget_thumb_on, View.GONE);
@@ -189,6 +195,8 @@ public class BeeVpnWidget extends AppWidgetProvider {
         } else {
             dotRes = R.drawable.widget_dot_red;
             trackRes = R.drawable.widget_track_off;
+            stateText = R.string.widget_state_off;
+            stateColor = R.color.text_dim;
             views.setViewVisibility(R.id.widget_thumb_off, View.VISIBLE);
             views.setViewVisibility(R.id.widget_thumb_mid, View.GONE);
             views.setViewVisibility(R.id.widget_thumb_on, View.GONE);
@@ -196,6 +204,8 @@ public class BeeVpnWidget extends AppWidgetProvider {
             views.setViewVisibility(R.id.widget_toggle_label_on, View.GONE);
         }
 
+        views.setTextViewText(R.id.widget_state, context.getString(stateText));
+        views.setTextColor(R.id.widget_state, context.getResources().getColor(stateColor));
         views.setInt(R.id.widget_status_dot, "setBackgroundResource", dotRes);
         views.setInt(R.id.widget_toggle, "setBackgroundResource", trackRes);
 
@@ -210,23 +220,24 @@ public class BeeVpnWidget extends AppWidgetProvider {
             views.setTextViewText(R.id.widget_down_speed, "DL " + BeeVpnService.formatSpeed(rxSpeed));
             views.setTextViewText(R.id.widget_up_speed, "UL " + BeeVpnService.formatSpeed(txSpeed));
             if (latency > 0) {
-                int color = latency < 90 ? 0xFF10B981 : (latency < 190 ? 0xFFFBBF24 : 0xFFEF4444);
+                int colorRes = latency < 90 ? R.color.status_connected
+                        : (latency < 190 ? R.color.bee_gold : R.color.status_disconnected);
                 views.setTextViewText(R.id.widget_latency, latency + " ms");
-                views.setTextColor(R.id.widget_latency, color);
+                views.setTextColor(R.id.widget_latency, context.getResources().getColor(colorRes));
             } else {
                 views.setTextViewText(R.id.widget_latency, "Idle");
-                views.setTextColor(R.id.widget_latency, 0xFF94A3B8);
+                views.setTextColor(R.id.widget_latency, context.getResources().getColor(R.color.text_gray));
             }
         } else if (connecting || transitional) {
             views.setTextViewText(R.id.widget_down_speed, "DL 0.0 KB/s");
             views.setTextViewText(R.id.widget_up_speed, "UL 0.0 KB/s");
             views.setTextViewText(R.id.widget_latency, connecting ? "Connecting" : "Stopping");
-            views.setTextColor(R.id.widget_latency, 0xFFFBBF24);
+            views.setTextColor(R.id.widget_latency, context.getResources().getColor(R.color.bee_gold));
         } else {
             views.setTextViewText(R.id.widget_down_speed, "DL 0.0 KB/s");
             views.setTextViewText(R.id.widget_up_speed, "UL 0.0 KB/s");
             views.setTextViewText(R.id.widget_latency, "Off");
-            views.setTextColor(R.id.widget_latency, 0xFF64748B);
+            views.setTextColor(R.id.widget_latency, context.getResources().getColor(R.color.text_dim));
         }
 
         Intent open = new Intent(context, MainActivity.class);

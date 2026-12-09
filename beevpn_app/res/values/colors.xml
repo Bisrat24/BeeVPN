@@ -18,4 +18,9 @@
     <!-- v1.7.2 UI restructure -->
     <color name="drawer_bg">#0F172A</color>
     <color name="backdrop_dim">#99000000</color>
+    <!-- v1.8.1 UI refresh -->
+    <color name="widget_bg_start">#1B2638</color>
+    <color name="widget_bg_end">#0E1524</color>
+    <color name="widget_stroke">#4DF59E0B</color>
+    <color name="stat_icon">#64748B</color>
 </resources>

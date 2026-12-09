@@ -4,112 +4,148 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg"
-    android:gravity="center_vertical"
-    android:orientation="horizontal"
+    android:orientation="vertical"
     android:paddingStart="10dp"
-    android:paddingEnd="10dp">
+    android:paddingEnd="10dp"
+    android:paddingTop="8dp"
+    android:paddingBottom="8dp">
 
-    <TextView
-        android:id="@+id/widget_status_dot"
-        android:layout_width="10dp"
-        android:layout_height="10dp"
-        android:background="@drawable/widget_dot_red" />
-
-    <TextView
-        android:id="@+id/widget_down_speed"
-        android:layout_width="0dp"
+    <!-- Row 1: identity, live state and the ON/OFF switch -->
+    <LinearLayout
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginStart="6dp"
-        android:layout_weight="1"
-        android:ellipsize="end"
-        android:lines="1"
-        android:text="DL 0.0 KB/s"
-        android:textColor="#FBBF24"
-        android:textSize="10sp"
-        android:textStyle="bold" />
-
-    <TextView
-        android:id="@+id/widget_up_speed"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="4dp"
-        android:layout_weight="1"
-        android:ellipsize="end"
-        android:lines="1"
-        android:text="UL 0.0 KB/s"
-        android:textColor="#F8FAFC"
-        android:textSize="10sp"
-        android:textStyle="bold" />
-
-    <TextView
-        android:id="@+id/widget_latency"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="4dp"
-        android:lines="1"
-        android:text="Off"
-        android:textColor="#94A3B8"
-        android:textSize="10sp"
-        android:textStyle="bold" />
-
-    <!-- RemoteViews-compatible ON/OFF sliding switch -->
-    <FrameLayout
-        android:id="@+id/widget_toggle"
-        android:layout_width="64dp"
-        android:layout_height="28dp"
-        android:layout_marginStart="8dp"
-        android:background="@drawable/widget_track_off"
-        android:clickable="true"
-        android:contentDescription="@string/widget_label"
-        android:focusable="true">
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
         <TextView
-            android:id="@+id/widget_toggle_label_off"
+            android:id="@+id/widget_status_dot"
+            android:layout_width="8dp"
+            android:layout_height="8dp"
+            android:background="@drawable/widget_dot_red" />
+
+        <TextView
+            android:id="@+id/widget_title"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_gravity="end|center_vertical"
-            android:layout_marginEnd="9dp"
-            android:text="OFF"
-            android:textColor="#CBD5E1"
+            android:layout_marginStart="8dp"
+            android:text="@string/app_name"
+            android:textColor="@color/text_white"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_state"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:lines="1"
+            android:text="@string/widget_state_off"
+            android:textColor="@color/text_dim"
+            android:textSize="10sp" />
+
+        <!-- RemoteViews-compatible ON/OFF sliding switch -->
+        <FrameLayout
+            android:id="@+id/widget_toggle"
+            android:layout_width="58dp"
+            android:layout_height="26dp"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/widget_track_off"
+            android:clickable="true"
+            android:contentDescription="@string/widget_label"
+            android:focusable="true">
+
+            <TextView
+                android:id="@+id/widget_toggle_label_off"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="end|center_vertical"
+                android:layout_marginEnd="8dp"
+                android:text="OFF"
+                android:textColor="#CBD5E1"
+                android:textSize="9sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_toggle_label_on"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="start|center_vertical"
+                android:layout_marginStart="9dp"
+                android:text="ON"
+                android:textColor="#FFFFFF"
+                android:textSize="9sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/widget_thumb_off"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:layout_gravity="start|center_vertical"
+                android:layout_marginStart="3dp"
+                android:background="@drawable/widget_thumb" />
+
+            <TextView
+                android:id="@+id/widget_thumb_mid"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:layout_gravity="center"
+                android:background="@drawable/widget_thumb"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/widget_thumb_on"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:layout_gravity="end|center_vertical"
+                android:layout_marginEnd="3dp"
+                android:background="@drawable/widget_thumb"
+                android:visibility="gone" />
+        </FrameLayout>
+    </LinearLayout>
+
+    <!-- Row 2: live traffic -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="5dp"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/widget_down_speed"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:lines="1"
+            android:text="DL 0.0 KB/s"
+            android:textColor="@color/bee_gold"
             android:textSize="10sp"
             android:textStyle="bold" />
 
         <TextView
-            android:id="@+id/widget_toggle_label_on"
+            android:id="@+id/widget_up_speed"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:lines="1"
+            android:text="UL 0.0 KB/s"
+            android:textColor="@color/text_white"
+            android:textSize="10sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_latency"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_gravity="start|center_vertical"
-            android:layout_marginStart="10dp"
-            android:text="ON"
-            android:textColor="#FFFFFF"
+            android:lines="1"
+            android:text="Off"
+            android:textColor="@color/text_dim"
             android:textSize="10sp"
-            android:textStyle="bold"
-            android:visibility="gone" />
-
-        <TextView
-            android:id="@+id/widget_thumb_off"
-            android:layout_width="20dp"
-            android:layout_height="20dp"
-            android:layout_gravity="start|center_vertical"
-            android:layout_marginStart="4dp"
-            android:background="@drawable/widget_thumb" />
-
-        <TextView
-            android:id="@+id/widget_thumb_mid"
-            android:layout_width="20dp"
-            android:layout_height="20dp"
-            android:layout_gravity="center"
-            android:background="@drawable/widget_thumb"
-            android:visibility="gone" />
-
-        <TextView
-            android:id="@+id/widget_thumb_on"
-            android:layout_width="20dp"
-            android:layout_height="20dp"
-            android:layout_gravity="end|center_vertical"
-            android:layout_marginEnd="4dp"
-            android:background="@drawable/widget_thumb"
-            android:visibility="gone" />
-    </FrameLayout>
+            android:textStyle="bold" />
+    </LinearLayout>
 
 </LinearLayout>

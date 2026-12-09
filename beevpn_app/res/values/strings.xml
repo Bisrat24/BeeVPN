@@ -8,10 +8,10 @@
     <string name="status_connected_desc">Encrypted &amp; Protected</string>
     <string name="server_title">Optimal Server (Auto)</string>
     <string name="server_subtitle">Ultra-Fast DNS Routing</string>
-    <string name="download_label">DOWNLOAD</string>
-    <string name="upload_label">UPLOAD</string>
-    <string name="duration_label">SESSION TIME</string>
-    <string name="ping_label">LATENCY</string>
+    <string name="download_label">DOWN</string>
+    <string name="upload_label">UP</string>
+    <string name="duration_label">SESSION</string>
+    <string name="ping_label">PING</string>
     <string name="kill_switch">Smart Kill Switch</string>
     <string name="auto_reconnect">Auto-Reconnect on Drop</string>
     <string name="notification_title">BeeVPN Active</string>
@@ -66,4 +66,14 @@
     <string name="updates_title">APP UPDATES (GITHUB)</string>
     <string name="updates_check">CHECK FOR UPDATES</string>
     <string name="updates_subtitle_default">Releases from github.com/Bisrat24/BeeVPN</string>
+
+    <!-- v1.8.1 UI refresh -->
+    <string name="widget_state_off">Off</string>
+    <string name="widget_state_protected">Protected</string>
+    <string name="widget_state_dns">DNS only</string>
+    <string name="widget_state_connecting">Connecting</string>
+    <string name="widget_state_stopping">Stopping</string>
+    <string name="exit_region_auto">AUTO</string>
+    <string name="exit_region_negotiating">NEGOTIATING</string>
+    <string name="exit_region_cloudflare">CLOUDFLARE</string>
 </resources>

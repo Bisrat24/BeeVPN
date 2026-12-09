@@ -4,7 +4,11 @@
 
 Designed for speed, resilience against deep-packet inspection (DPI), and modern user ergonomics, BeeVPN provides both full-device tunneling and granular split-tunnel application routing.
 
-> **Current release: v1.8.0 (Android) / v1.7.6 (Windows)** — see [What's new in v1.8.0](#-whats-new-in-v180) and the [CHANGELOG](CHANGELOG.md).
+> **Current release: v1.8.1 (Android) / v1.7.6 (Windows)** — see [What's new in v1.8.1](#-whats-new-in-v181) and the [CHANGELOG](CHANGELOG.md).
+
+## What's new in v1.8.1
+
+- **Android UI refresh:** the widget is now a two-row 4×1 with brand, live state (`Protected` / `DNS only` / `Off`), the ON/OFF switch, and DL/UL/ping; the dashboard gets a power-icon control, a combined network + exit-region card, and icon-led stat labels.
 
 ---
 

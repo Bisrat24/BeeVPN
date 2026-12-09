@@ -4,6 +4,21 @@ All notable changes to the BeeVPN project (both Android and Windows platforms) a
 
 ---
 
+## [v1.8.1] - 2026-12-09
+
+### Android: dashboard & widget UI refresh
+- **Two-row 4×1 widget:** row 1 now carries the brand, live state (`Protected` / `DNS only` / `Off`) and the sliding switch; row 2 holds DL/UL/ping. Speed values no longer truncate in 4×1.
+- **Widget styling:** track/background colours moved to `@color` resources, gradient widget background, and `widget_info.xml` gained explicit resize bounds.
+- **Dashboard power control:** the connect circle now shows a vector power icon with a smaller letter-spaced label.
+- **Header cleanup:** version removed from the header (it lives in the drawer); the wordmark stands alone next to the status pill.
+- **Network + exit region card:** one card now shows the mode spinner and the resolved exit region (`AUTO` / `NEGOTIATING` / connected region).
+- **Stats strip:** DOWN / UP / PING / SESSION labels with small vector icons, 12 sp values, no heavy dividers; the protection-scope line only shows while connected.
+
+### Notes
+- Android only; Windows remains v1.7.6.
+
+---
+
 ## [v1.8.0] - 2026-12-06
 
 ### 📱 Android: widget ON/OFF slider & instant sync
