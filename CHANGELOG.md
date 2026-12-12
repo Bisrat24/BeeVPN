@@ -4,6 +4,19 @@ All notable changes to the BeeVPN project (both Android and Windows platforms) a
 
 ---
 
+## [v1.8.2] - 2026-12-12
+
+### Android: smoother, self-healing connections
+- **Truthful connection phases:** added `PHASE_CONNECTING / CONNECTED / RECONNECTING / WAITING_NETWORK` to status broadcasts and the widget snapshot. `onConnecting` now marks the tunnel as reconnecting, and `onStarted/StoppedWaitingForNetworkConnectivity` surface `Waiting for network` / recovery instead of a stale `Protected`.
+- **Health-based recovery:** the 10s SOCKS latency probe now doubles as a liveness check. Two consecutive failures ask Psiphon to reconnect the tunnel without tearing down the TUN; three trigger an in-place core restart with 2s/5s backoff, capped at three attempts before a clean disconnect. A tun2socks bridge crash follows the same recovery path instead of hard-stopping. Recovery attempts reset after 30s of stable traffic.
+- **Non-destructive connect:** the Fast → Compatible fallback is per-attempt (`mUseFastProtocols`) and no longer writes `fast_protocols`, so a bad network can't permanently demote the saved profile. Notices are cleared at connect start, the fallback restarts in place instead of stopping and re-starting the service, and the connect watchdog is 30s and skips waiting-for-network periods.
+- **Widget:** shows `Reconnecting` / `Waiting` while the tunnel recovers.
+
+### Notes
+- Android only; Windows remains v1.7.6. The TUN is kept up during recovery, so apps can stall briefly while Psiphon rebuilds its tunnel.
+
+---
+
 ## [v1.8.1] - 2026-12-09
 
 ### Android: dashboard & widget UI refresh

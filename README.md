@@ -4,9 +4,17 @@
 
 Designed for speed, resilience against deep-packet inspection (DPI), and modern user ergonomics, BeeVPN provides both full-device tunneling and granular split-tunnel application routing.
 
-> **Current release: v1.8.1 (Android) / v1.7.6 (Windows)** — see [What's new in v1.8.1](#-whats-new-in-v181) and the [CHANGELOG](CHANGELOG.md).
+> **Current release: v1.8.2 (Android) / v1.7.6 (Windows)** — see [What's new in v1.8.2](#-whats-new-in-v182) and the [CHANGELOG](CHANGELOG.md).
 
-## What's new in v1.8.1
+## What's new in v1.8.2
+
+- **Truthful connection state (Android):** the dashboard, notification, and widget now show `Reconnecting` and `Waiting for network` instead of claiming `Protected` while Psiphon rebuilds its tunnel.
+- **Health-based auto-recovery:** two failed tunnel probes trigger an in-place Psiphon reconnect, further failures rebuild the tunnel with backoff, and a bridge crash recovers instead of hard-disconnecting.
+- **Non-destructive connect:** the Fast → Compatible protocol fallback is now per-attempt and no longer rewrites your saved profile; the 30s watchdog skips offline periods and retries in place without restarting the service.
+
+---
+
+## 🆕 What's new in v1.8.1
 
 - **Android UI refresh:** the widget is now a two-row 4×1 with brand, live state (`Protected` / `DNS only` / `Off`), the ON/OFF switch, and DL/UL/ping; the dashboard gets a power-icon control, a combined network + exit-region card, and icon-led stat labels.
 

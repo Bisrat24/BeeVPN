@@ -185,7 +185,12 @@ public class BeeVpnWidget extends AppWidgetProvider {
         } else if (connecting || transitional) {
             dotRes = R.drawable.widget_dot_gold;
             trackRes = R.drawable.widget_track_connecting;
-            stateText = connecting ? R.string.widget_state_connecting : R.string.widget_state_stopping;
+            int phase = BeeVpnService.getPhase();
+            stateText = connecting
+                    ? (phase == BeeVpnService.PHASE_RECONNECTING ? R.string.widget_state_reconnecting
+                            : (phase == BeeVpnService.PHASE_WAITING_NETWORK ? R.string.widget_state_waiting
+                                    : R.string.widget_state_connecting))
+                    : R.string.widget_state_stopping;
             stateColor = R.color.bee_gold;
             views.setViewVisibility(R.id.widget_thumb_off, View.GONE);
             views.setViewVisibility(R.id.widget_thumb_mid, View.VISIBLE);

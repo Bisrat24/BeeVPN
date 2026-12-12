@@ -72,6 +72,8 @@
     <string name="widget_state_protected">Protected</string>
     <string name="widget_state_dns">DNS only</string>
     <string name="widget_state_connecting">Connecting</string>
+    <string name="widget_state_reconnecting">Reconnecting</string>
+    <string name="widget_state_waiting">Waiting</string>
     <string name="widget_state_stopping">Stopping</string>
     <string name="exit_region_auto">AUTO</string>
     <string name="exit_region_negotiating">NEGOTIATING</string>
