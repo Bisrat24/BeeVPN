@@ -4,6 +4,15 @@ All notable changes to the BeeVPN project (both Android and Windows platforms) a
 
 ---
 
+## [v1.8.4] - 2026-12-14
+
+### 🔄 Android: Persistent Retry & Slow-Network Resilience (`BeeVpnService.java`)
+- **Never stop trying unless manually stopped:** removed the hard `stopVpn()` timeout and `MAX_RECOVERY_ATTEMPTS` cap from `onConnectTimeout()` and `recoverTunnel()`. When Fast profile (`22s`) falls back to Compatible mode (`EstablishTunnelTimeoutSeconds=0`), BeeVPN keeps retrying continuously with capped backoff (`2s`–`15s`) until connected, disconnected by the user, or revoked by the OS.
+- **Slow-network health-check tolerance:** raised `probeLatencyViaSocks` timeout from `3000ms` to `6000ms`, skipped failure escalation whenever `mRxBytes` increased since the prior check, and raised silent-probe recovery threshold from `2` to `4` consecutive silent failures.
+- **Unexpected core exit recovery:** `onExiting()` now triggers `recoverTunnel("core exited", true)` if `PREF_SHOULD_CONNECT` is still active.
+
+---
+
 ## [v1.8.3] - 2026-12-14
 
 ### ⚡ Android: Connection Speed & Throughput Optimizations (`BeeVpnService.java`)

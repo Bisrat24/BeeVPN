@@ -4,9 +4,15 @@
 
 Designed for speed, resilience against deep-packet inspection (DPI), and modern user ergonomics, BeeVPN provides both full-device tunneling and granular split-tunnel application routing.
 
-> **Current release: v1.8.3 (Android) / v1.7.6 (Windows)** — see [What's new in v1.8.3](#-whats-new-in-v183) and the [CHANGELOG](CHANGELOG.md).
+> **Current release: v1.8.4 (Android) / v1.7.6 (Windows)** — see [What's new in v1.8.4](#-whats-new-in-v184) and the [CHANGELOG](CHANGELOG.md).
 
-## 🆕 What's new in v1.8.3
+## 🆕 What's new in v1.8.4
+
+- **Persistent retry until manual stop (Android):** slow or high-latency networks never cause BeeVPN to stop trying automatically. After Fast profile (`22s`) escalates to Compatible mode, `EstablishTunnelTimeoutSeconds=0` and unbounded backoff retries (`2s`–`15s` cap) keep dialing until connected or manually stopped.
+- **Slow-network health probe protection:** extended SOCKS latency probe timeout (`3s → 6s`), suppressed probe failures whenever download bytes are actively flowing, and raised silent-probe teardown threshold (`2 → 4` failures) so slow links are never prematurely dropped.
+- **Core exit recovery:** if `psiphon-tunnel-core` exits unexpectedly while a connection is active, `onExiting()` triggers automatic recovery.
+
+### What's new in v1.8.3
 
 - **2× faster reconnects & non-blocking startup (Android):** skipped redundant BoltDB re-seeding of all 405 embedded servers once already seeded for the active `versionCode` (benchmark: ~4.25s → ~2.08s) and moved core initialization off the main UI thread (`BeeVpn-CoreStart`).
 - **QUIC-OSSH & throughput tuning:** added `QUIC-OSSH` to the Fast protocol profile (supported by 232/405 servers vs 68 for TLS), set `TunnelPoolSize=1`, widened `ConnectionWorkerPoolSize=16` with `50ms` worker staggering, increased `SSHChannelWindowSize=4MB`, lowered Fast fallback escalation from 30s to 16s, and raised VPN `tun0`/tun2socks MTU from `1400` to `1500`.

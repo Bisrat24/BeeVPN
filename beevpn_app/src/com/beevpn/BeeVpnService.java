@@ -108,11 +108,11 @@ public class BeeVpnService extends VpnService {
     private static final int NOTIFICATION_ID = 7701;
     private static final int NOTIFICATION_DISCONNECTED_ID = 7702;
 
-    // Fast profile timeout balanced against 12s EstablishTunnelTimeoutSeconds so
-    // filtered networks escalate to Compatible protocols twice as quickly.
-    private static final long FAST_CONNECT_TIMEOUT_MS = 16000;
-    private static final long COMPAT_CONNECT_TIMEOUT_MS = 28000;
-    private static final int MAX_RECOVERY_ATTEMPTS = 3;
+    // Watchdog cycle timers; slow networks never disconnect automatically and keep
+    // retrying until the user stops the tunnel or revokes VPN permission.
+    private static final long FAST_CONNECT_TIMEOUT_MS = 22000;
+    private static final long COMPAT_CONNECT_TIMEOUT_MS = 45000;
+    private static final long MAX_RETRY_BACKOFF_MS = 15000;
     private static final long STABLE_CONNECTION_MS = 30000;
 
     private static final String PREFS_NAME = "beevpn_prefs";
@@ -151,6 +151,7 @@ public class BeeVpnService extends VpnService {
     private int mConsecutiveProbeFailures = 0;
     private int mRecoveryAttempts = 0;
     private long mLastConnectOkMs = 0;
+    private long mLastProbeRxBytes = 0;
     private boolean mStatsTickerActive = false;
 
     private static final String DOT_HOST = "cloudflare-dns.com";
@@ -352,6 +353,7 @@ public class BeeVpnService extends VpnService {
             mRecoveryAttempts = 0;
             mConsecutiveProbeFailures = 0;
             mLastConnectOkMs = 0;
+            mLastProbeRxBytes = 0;
             mWaitingForNetwork = false;
         }
         mStatusNotice = mPendingNotice;
@@ -1011,7 +1013,9 @@ public class BeeVpnService extends VpnService {
                         config.put("ConnectionWorkerPoolSize", 16);
                         config.put("StaggerConnectionWorkersPeriod", "50ms");
                         config.put("ReplayCandidateCount", 15);
-                        config.put("EstablishTunnelTimeoutSeconds", 12);
+                        // Give Fast mode 20s per dial cycle; in Compatible mode (0), let
+                        // Psiphon keep dialing continuously without timing out internally.
+                        config.put("EstablishTunnelTimeoutSeconds", mUseFastProtocols ? 20 : 0);
                         config.put("SSHChannelWindowSize", 4194304);
                         SharedPreferences connPrefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
                         String egressRegion = connPrefs.getString(PREF_EGRESS_REGION, "");
@@ -1224,6 +1228,10 @@ public class BeeVpnService extends VpnService {
                 @Override
                 public void onExiting() {
                     LogManager.log("WARN", "Psiphon tunnel core is exiting.");
+                    SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+                    if (!mShouldStop && !mRestarting && prefs.getBoolean(PREF_SHOULD_CONNECT, false)) {
+                        mHandler.post(() -> recoverTunnel("core exited", true));
+                    }
                 }
 
                 @Override
@@ -1337,16 +1345,16 @@ public class BeeVpnService extends VpnService {
         if (mUseFastProtocols && !mCompatibilityFallbackUsed) {
             mCompatibilityFallbackUsed = true;
             mUseFastProtocols = false;
-            mPendingNotice = "Compatible profile in use (fast profile unavailable)";
+            mPendingNotice = "Compatible profile in use (slow/filtered network)";
             LogManager.log("WARN", "Fast profile did not establish in "
-                    + (FAST_CONNECT_TIMEOUT_MS / 1000) + "s; retrying once with Compatible protocols.");
+                    + (FAST_CONNECT_TIMEOUT_MS / 1000) + "s; retrying with Compatible protocols.");
             restartPsiphonInPlace("fast profile timeout");
             return;
         }
 
-        LogManager.log("WARN", "Connection attempt timed out. Resetting.");
-        mLastStatusMsg = "Connection timed out";
-        stopVpn();
+        // Never give up on slow networks: keep retrying until manual disconnect.
+        LogManager.log("NET", "Slow network: continuing connection attempts until connected or stopped.");
+        recoverTunnel("slow network connect", false);
     }
 
     private boolean isNetworkOnline() {
@@ -1364,9 +1372,9 @@ public class BeeVpnService extends VpnService {
     }
 
     /**
-     * Gives a dead but still-"connected" tunnel a bounded number of chances to
-     * come back. The TUN and tun2socks bridge are kept up when possible so apps
-     * stall for seconds instead of being torn down and rebuilt.
+     * Persistently retries connecting/recovering until the user explicitly stops
+     * the VPN or revokes permission. Uses bounded backoff so slow networks never
+     * stop trying.
      */
     private void recoverTunnel(String reason, boolean fullRestart) {
         if (mShouldStop || mWaitingForNetwork) return;
@@ -1374,22 +1382,13 @@ public class BeeVpnService extends VpnService {
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
         if (!prefs.getBoolean(PREF_SHOULD_CONNECT, false)) return;
 
-        if (!prefs.getBoolean(PREF_AUTO_RECONNECT, true)) {
+        boolean hadConnectedBridge = (mVpnInterface != null);
+        if (hadConnectedBridge && !prefs.getBoolean(PREF_AUTO_RECONNECT, true)) {
             LogManager.log("WARN", "Tunnel unhealthy (" + reason + "); auto-reconnect is disabled.");
             if (fullRestart) {
-                // The bridge is gone, so leaving "Protected" on screen would lie.
                 mLastStatusMsg = "Tunnel stopped unexpectedly";
                 stopVpn();
             }
-            return;
-        }
-
-        if (mRecoveryAttempts >= MAX_RECOVERY_ATTEMPTS) {
-            LogManager.log("ERROR", "Tunnel did not recover after " + mRecoveryAttempts
-                    + " attempts; disconnecting.");
-            mLastStatusMsg = "Connection lost";
-            updateNotification("BeeVPN Disconnected", "Could not restore the tunnel. Tap to reconnect.");
-            stopVpn();
             return;
         }
 
@@ -1397,18 +1396,19 @@ public class BeeVpnService extends VpnService {
         mConsecutiveProbeFailures = 0;
         sIsRunning = false;
         sIsConnecting = true;
-        sPhase = PHASE_RECONNECTING;
-        mLastStatusMsg = "Reconnecting... (attempt " + mRecoveryAttempts + "/" + MAX_RECOVERY_ATTEMPTS + ")";
-        LogManager.log("CORE", "Tunnel unhealthy (" + reason + "); recovery attempt "
-                + mRecoveryAttempts + "/" + MAX_RECOVERY_ATTEMPTS);
-        updateNotification("BeeVPN Reconnecting", mLastStatusMsg);
+        sPhase = hadConnectedBridge ? PHASE_RECONNECTING : PHASE_CONNECTING;
+        mLastStatusMsg = (hadConnectedBridge ? "Reconnecting... (attempt " : "Retrying... (attempt ")
+                + mRecoveryAttempts + ")";
+        LogManager.log("CORE", "Retrying tunnel (" + reason + "); attempt " + mRecoveryAttempts + ".");
+        updateNotification(hadConnectedBridge ? "BeeVPN Reconnecting" : "BeeVPN Connecting", mLastStatusMsg);
         broadcastStatus(false, true, mLastStatusMsg);
 
-        // Attempt 1 is cheap (core rebuilds its tunnel, same proxy port). Later
-        // attempts rebuild the whole interface because it is demonstrably stuck.
-        final boolean restart = fullRestart || mRecoveryAttempts >= 2
-                || mPsiphonTunnel == null || mVpnInterface == null;
-        long delay = mRecoveryAttempts == 1 ? 0 : (mRecoveryAttempts == 2 ? 2000 : 5000);
+        // Keep existing Psiphon/TUN objects for quick re-dial; do a clean core
+        // restart every 3rd attempt (or when requested) in case state is wedged.
+        final boolean restart = fullRestart || (mRecoveryAttempts % 3 == 0)
+                || mPsiphonTunnel == null;
+        long delay = mRecoveryAttempts <= 1 ? 0
+                : Math.min(MAX_RETRY_BACKOFF_MS, 2000L * (mRecoveryAttempts - 1));
         mHandler.postDelayed(() -> {
             if (mShouldStop || sIsRunning || !sIsConnecting) return;
             if (restart || mPsiphonTunnel == null) {
@@ -1416,7 +1416,7 @@ public class BeeVpnService extends VpnService {
                 return;
             }
             try {
-                LogManager.log("CORE", "Asking Psiphon to reconnect without tearing down the interface.");
+                LogManager.log("CORE", "Asking Psiphon to keep dialing for a tunnel...");
                 mPsiphonTunnel.reconnectPsiphon();
                 armConnectWatchdog();
             } catch (Exception e) {
@@ -1444,7 +1444,11 @@ public class BeeVpnService extends VpnService {
     }
 
     private void onLatencyProbeResult(int latency, int socksPort) {
-        if (latency > 0) {
+        long rxNow = mRxBytes.get();
+        boolean trafficFlowing = rxNow > mLastProbeRxBytes;
+        mLastProbeRxBytes = rxNow;
+
+        if (latency > 0 || trafficFlowing) {
             mConsecutiveProbeFailures = 0;
             return;
         }
@@ -1453,11 +1457,11 @@ public class BeeVpnService extends VpnService {
         if (mWaitingForNetwork || !isNetworkOnline()) return;
 
         mConsecutiveProbeFailures++;
-        LogManager.log("HEALTH", "Tunnel probe failed (" + mConsecutiveProbeFailures + "/2).");
-        if (mConsecutiveProbeFailures == 2) {
-            recoverTunnel("two failed health probes", false);
-        } else if (mConsecutiveProbeFailures >= 3) {
-            recoverTunnel("three failed health probes", true);
+        LogManager.log("HEALTH", "Tunnel probe timed out (" + mConsecutiveProbeFailures + "/4).");
+        if (mConsecutiveProbeFailures == 4) {
+            recoverTunnel("four silent health probes", false);
+        } else if (mConsecutiveProbeFailures >= 6) {
+            recoverTunnel("six silent health probes", true);
         }
     }
 
@@ -1746,8 +1750,8 @@ public class BeeVpnService extends VpnService {
         Socket s = new Socket();
         try {
             long t0 = System.currentTimeMillis();
-            s.connect(new InetSocketAddress("127.0.0.1", socksPort), 3000);
-            s.setSoTimeout(3000);
+            s.connect(new InetSocketAddress("127.0.0.1", socksPort), 6000);
+            s.setSoTimeout(6000);
             OutputStream out = s.getOutputStream();
             InputStream in = s.getInputStream();
 
