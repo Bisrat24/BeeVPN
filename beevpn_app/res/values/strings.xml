@@ -51,7 +51,7 @@
     <string name="filter_info">INFO</string>
     <string name="filter_warn">WARN</string>
     <string name="restore_on_boot">Restore connection on device boot</string>
-    <string name="fast_protocols_label">Fast protocols (OSSH + TLS)</string>
+    <string name="fast_protocols_label">Fast protocols (QUIC + TLS + OSSH)</string>
     <string name="server_info_title">CURRENT SERVER</string>
     <string name="session_totals_title">SESSION TRAFFIC</string>
     <string name="latency_graph_title">LATENCY HISTORY</string>
@@ -62,7 +62,7 @@
     <string name="menu_open">Open navigation menu</string>
     <string name="drawer_updates">CHECK UPDATES</string>
     <string name="update_badge_new">NEW</string>
-    <string name="protocol_hint">Fast uses OSSH + TLS-OSSH only; Compatible enables all fallback protocols.</string>
+    <string name="protocol_hint">Fast uses QUIC-OSSH, TLS-OSSH, and OSSH; Compatible enables all fallback protocols.</string>
     <string name="updates_title">APP UPDATES (GITHUB)</string>
     <string name="updates_check">CHECK FOR UPDATES</string>
     <string name="updates_subtitle_default">Releases from github.com/Bisrat24/BeeVPN</string>

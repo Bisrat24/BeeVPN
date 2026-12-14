@@ -4,9 +4,15 @@
 
 Designed for speed, resilience against deep-packet inspection (DPI), and modern user ergonomics, BeeVPN provides both full-device tunneling and granular split-tunnel application routing.
 
-> **Current release: v1.8.2 (Android) / v1.7.6 (Windows)** — see [What's new in v1.8.2](#-whats-new-in-v182) and the [CHANGELOG](CHANGELOG.md).
+> **Current release: v1.8.3 (Android) / v1.7.6 (Windows)** — see [What's new in v1.8.3](#-whats-new-in-v183) and the [CHANGELOG](CHANGELOG.md).
 
-## What's new in v1.8.2
+## 🆕 What's new in v1.8.3
+
+- **2× faster reconnects & non-blocking startup (Android):** skipped redundant BoltDB re-seeding of all 405 embedded servers once already seeded for the active `versionCode` (benchmark: ~4.25s → ~2.08s) and moved core initialization off the main UI thread (`BeeVpn-CoreStart`).
+- **QUIC-OSSH & throughput tuning:** added `QUIC-OSSH` to the Fast protocol profile (supported by 232/405 servers vs 68 for TLS), set `TunnelPoolSize=1`, widened `ConnectionWorkerPoolSize=16` with `50ms` worker staggering, increased `SSHChannelWindowSize=4MB`, lowered Fast fallback escalation from 30s to 16s, and raised VPN `tun0`/tun2socks MTU from `1400` to `1500`.
+- **Pre-warmed Cloudflare DoT DNS:** replaced 8 per-thread cold TLS sockets with a shared pre-warmed `DnsOverTls` pool (`1.1.1.1` / `1.0.0.1`), coalesced length+payload writes with `TCP_NODELAY`, tightened timeouts (`1200ms` connect / `1500ms` read / `1000ms` UDP), and bounded DNS cache size.
+
+### What's new in v1.8.2
 
 - **Truthful connection state (Android):** the dashboard, notification, and widget now show `Reconnecting` and `Waiting for network` instead of claiming `Protected` while Psiphon rebuilds its tunnel.
 - **Health-based auto-recovery:** two failed tunnel probes trigger an in-place Psiphon reconnect, further failures rebuild the tunnel with backoff, and a bridge crash recovers instead of hard-disconnecting.

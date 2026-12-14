@@ -41,6 +41,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.RejectedExecutionHandler;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -107,9 +108,10 @@ public class BeeVpnService extends VpnService {
     private static final int NOTIFICATION_ID = 7701;
     private static final int NOTIFICATION_DISCONNECTED_ID = 7702;
 
-    // Watchdog for one connect attempt. Short enough to move on quickly, long
-    // enough for the core's 20s EstablishTunnelTimeoutSeconds.
-    private static final long CONNECT_TIMEOUT_MS = 30000;
+    // Fast profile timeout balanced against 12s EstablishTunnelTimeoutSeconds so
+    // filtered networks escalate to Compatible protocols twice as quickly.
+    private static final long FAST_CONNECT_TIMEOUT_MS = 16000;
+    private static final long COMPAT_CONNECT_TIMEOUT_MS = 28000;
     private static final int MAX_RECOVERY_ATTEMPTS = 3;
     private static final long STABLE_CONNECTION_MS = 30000;
 
@@ -117,6 +119,7 @@ public class BeeVpnService extends VpnService {
     private static final String PREF_EGRESS_REGION = "egress_region";
     private static final String PREF_FAST_PROTOCOLS = "fast_protocols";
     private static final String PREF_MODE = "selected_mode";
+    private static final String PREF_SEEDED_VERSION = "seeded_servers_version";
     // Persisted so a service restart (START_STICKY) never reconnects after the
     // user explicitly disconnected, but survives process death while connected.
     private static final String PREF_SHOULD_CONNECT = "should_connect";
@@ -151,18 +154,23 @@ public class BeeVpnService extends VpnService {
     private boolean mStatsTickerActive = false;
 
     private static final String DOT_HOST = "cloudflare-dns.com";
-    private static final String DOT_SERVER = "1.1.1.1";
+    private static final String[] DOT_SERVERS = {"1.1.1.1", "1.0.0.1"};
     private static final int DOT_PORT = 853;
-    private static final int DOT_CONNECT_TIMEOUT_MS = 2500;
-    private static final int DOT_READ_TIMEOUT_MS = 2500;
+    private static final int DOT_CONNECT_TIMEOUT_MS = 1200;
+    private static final int DOT_READ_TIMEOUT_MS = 1500;
     // After a failed handshake, skip DoT entirely for this long. Without the
     // backoff every query paid the full connect timeout on filtered networks.
     private static final long DOT_RETRY_INTERVAL_MS = 60000;
-    private static final int UDP_TIMEOUT_MS = 1500;
-    private static final String[] UDP_FALLBACK_SERVERS = {"1.1.1.1", "1.0.0.1"};
+    private static final int UDP_TIMEOUT_MS = 1000;
+    private static final byte[][] UDP_FALLBACK_ADDRS = {
+            new byte[]{1, 1, 1, 1},
+            new byte[]{1, 0, 0, 1}
+    };
     private static final int DNS_WORKERS = 8;
     private static final int DNS_QUEUE_CAPACITY = 512;
-    private final ThreadLocal<DnsOverTls> mDotResolvers = new ThreadLocal<>();
+    private static final int MAX_DOT_POOL = 4;
+    private static final int MAX_DNS_CACHE = 512;
+    private final ConcurrentLinkedQueue<DnsOverTls> mDotPool = new ConcurrentLinkedQueue<>();
     private final Set<DnsOverTls> mOpenDotResolvers =
             Collections.newSetFromMap(new ConcurrentHashMap<DnsOverTls, Boolean>());
     private volatile boolean mDotHealthy = false;
@@ -442,6 +450,7 @@ public class BeeVpnService extends VpnService {
             broadcastStatus(true, false, mLastStatusMsg);
 
             startDnsWorker();
+            prewarmDotConnection();
             startStatsTicker();
         } catch (Exception e) {
             LogManager.log("ERROR", "Failed to start Cloudflare DNS mode: " + e.getMessage());
@@ -458,10 +467,12 @@ public class BeeVpnService extends VpnService {
                 LogManager.log("WARN", "DNS queue saturated; dropping excess queries.");
             }
         };
-        mDnsExecutor = new ThreadPoolExecutor(
+        ThreadPoolExecutor executor = new ThreadPoolExecutor(
                 DNS_WORKERS, DNS_WORKERS, 30, TimeUnit.SECONDS,
                 new ArrayBlockingQueue<Runnable>(DNS_QUEUE_CAPACITY),
                 dropWithNotice);
+        executor.prestartCoreThread();
+        mDnsExecutor = executor;
         mWorkerThread = new Thread(() -> {
             FileInputStream in = new FileInputStream(mVpnInterface.getFileDescriptor());
             FileOutputStream out = new FileOutputStream(mVpnInterface.getFileDescriptor());
@@ -572,10 +583,9 @@ public class BeeVpnService extends VpnService {
         long now = SystemClock.elapsedRealtime();
         byte[] response = null;
         if (now >= mDotRetryAfterMs) {
-            DnsOverTls resolver = mDotResolvers.get();
+            DnsOverTls resolver = mDotPool.poll();
             if (resolver == null) {
                 resolver = new DnsOverTls();
-                mDotResolvers.set(resolver);
                 mOpenDotResolvers.add(resolver);
             }
 
@@ -583,10 +593,18 @@ public class BeeVpnService extends VpnService {
             if (response != null) {
                 if (!mDotHealthy) {
                     mDotHealthy = true;
-                    LogManager.log("DNS", "DNS-over-TLS established with " + DOT_HOST + " (" + DOT_SERVER + ":" + DOT_PORT + ").");
+                    LogManager.log("DNS", "DNS-over-TLS active with " + DOT_HOST + " (" + DOT_PORT + ").");
                 }
                 mDotRetryAfterMs = 0;
+                if (mDotPool.size() < MAX_DOT_POOL && !mShouldStop) {
+                    mDotPool.offer(resolver);
+                } else {
+                    mOpenDotResolvers.remove(resolver);
+                    resolver.close();
+                }
             } else {
+                mOpenDotResolvers.remove(resolver);
+                resolver.close();
                 mDotHealthy = false;
                 mDotRetryAfterMs = now + DOT_RETRY_INTERVAL_MS;
                 LogManager.log("DNS", "DNS-over-TLS unavailable; using UDP/53 for the next 60s.");
@@ -599,10 +617,35 @@ public class BeeVpnService extends VpnService {
 
         if (response != null && cacheKey != null && response.length > 12 && (response[3] & 0x0F) == 0) {
             long ttlMs = dnsResponseTtlMs(response);
-            mDnsCache.put(cacheKey, new DnsCacheEntry(response, SystemClock.elapsedRealtime() + ttlMs));
+            if (ttlMs > 0) {
+                if (mDnsCache.size() >= MAX_DNS_CACHE) {
+                    long cur = SystemClock.elapsedRealtime();
+                    mDnsCache.entrySet().removeIf(e -> e.getValue().expiresAt <= cur);
+                    if (mDnsCache.size() >= MAX_DNS_CACHE) mDnsCache.clear();
+                }
+                mDnsCache.put(cacheKey, new DnsCacheEntry(response, SystemClock.elapsedRealtime() + ttlMs));
+            }
         }
 
         return response;
+    }
+
+    private void prewarmDotConnection() {
+        ThreadPoolExecutor exec = (mDnsExecutor instanceof ThreadPoolExecutor)
+                ? (ThreadPoolExecutor) mDnsExecutor : null;
+        if (exec == null) return;
+        exec.execute(() -> {
+            if (mShouldStop || mDotPool.size() > 0) return;
+            DnsOverTls warm = new DnsOverTls();
+            mOpenDotResolvers.add(warm);
+            if (warm.warmUp() && !mShouldStop) {
+                mDotHealthy = true;
+                mDotPool.offer(warm);
+            } else {
+                mOpenDotResolvers.remove(warm);
+                warm.close();
+            }
+        });
     }
 
     /**
@@ -674,14 +717,14 @@ public class BeeVpnService extends VpnService {
     }
 
     private byte[] resolveUdp(byte[] query) {
-        for (String server : UDP_FALLBACK_SERVERS) {
+        for (byte[] rawAddr : UDP_FALLBACK_ADDRS) {
             DatagramSocket socket = null;
             try {
                 socket = new DatagramSocket();
                 protect(socket);
                 socket.setSoTimeout(UDP_TIMEOUT_MS);
 
-                InetAddress address = InetAddress.getByName(server);
+                InetAddress address = InetAddress.getByAddress(rawAddr);
                 socket.send(new DatagramPacket(query, query.length, address, 53));
                 byte[] respBuf = new byte[4096];
                 DatagramPacket inPacket = new DatagramPacket(respBuf, respBuf.length);
@@ -700,6 +743,7 @@ public class BeeVpnService extends VpnService {
     }
 
     private void closeDotResolvers() {
+        mDotPool.clear();
         for (DnsOverTls resolver : mOpenDotResolvers) {
             resolver.close();
         }
@@ -712,6 +756,16 @@ public class BeeVpnService extends VpnService {
         private InputStream mIn;
         private OutputStream mOut;
 
+        synchronized boolean warmUp() {
+            try {
+                connect();
+                return true;
+            } catch (Exception e) {
+                closeQuietly();
+                return false;
+            }
+        }
+
         synchronized byte[] resolve(byte[] query) {
             if (query.length == 0 || query.length > 65535) return null;
 
@@ -719,9 +773,12 @@ public class BeeVpnService extends VpnService {
             // before the caller falls back, and the caller now backs off DoT.
             try {
                 connect();
-                mOut.write((query.length >> 8) & 0xFF);
-                mOut.write(query.length & 0xFF);
-                mOut.write(query);
+                // Single write avoids TCP Nagle/delayed-ACK stalls between length prefix and query.
+                byte[] frame = new byte[2 + query.length];
+                frame[0] = (byte) ((query.length >> 8) & 0xFF);
+                frame[1] = (byte) (query.length & 0xFF);
+                System.arraycopy(query, 0, frame, 2, query.length);
+                mOut.write(frame);
                 mOut.flush();
 
                 int hi = mIn.read();
@@ -742,30 +799,39 @@ public class BeeVpnService extends VpnService {
         private void connect() throws IOException {
             if (mSocket != null && !mSocket.isClosed()) return;
 
-            mRawSocket = new Socket();
-            // Protect before connecting: once the socket is bound to a route,
-            // protect() can no longer reliably exclude it from the VPN tunnel.
-            if (!BeeVpnService.this.protect(mRawSocket)) {
-                LogManager.log("WARN", "Could not exempt the DNS-over-TLS socket from the VPN route.");
+            IOException lastErr = null;
+            for (String serverIp : DOT_SERVERS) {
+                Socket raw = null;
+                try {
+                    raw = new Socket();
+                    // Protect before connecting: once bound to a route, protect() is unreliable.
+                    if (!BeeVpnService.this.protect(raw)) {
+                        LogManager.log("WARN", "Could not exempt the DNS-over-TLS socket from the VPN route.");
+                    }
+                    raw.setTcpNoDelay(true);
+                    raw.connect(new InetSocketAddress(serverIp, DOT_PORT), DOT_CONNECT_TIMEOUT_MS);
+                    raw.setKeepAlive(true);
+
+                    SSLSocketFactory factory = (SSLSocketFactory) SSLSocketFactory.getDefault();
+                    SSLSocket socket = (SSLSocket) factory.createSocket(raw, DOT_HOST, DOT_PORT, true);
+                    socket.setSoTimeout(DOT_READ_TIMEOUT_MS);
+
+                    SSLParameters params = socket.getSSLParameters();
+                    params.setEndpointIdentificationAlgorithm("HTTPS");
+                    socket.setSSLParameters(params);
+                    socket.startHandshake();
+
+                    mRawSocket = raw;
+                    mSocket = socket;
+                    mIn = socket.getInputStream();
+                    mOut = socket.getOutputStream();
+                    return;
+                } catch (IOException e) {
+                    lastErr = e;
+                    try { if (raw != null) raw.close(); } catch (Exception ignored) {}
+                }
             }
-            mRawSocket.connect(new InetSocketAddress(DOT_SERVER, DOT_PORT), DOT_CONNECT_TIMEOUT_MS);
-            mRawSocket.setKeepAlive(true);
-
-            SSLSocketFactory factory = (SSLSocketFactory) SSLSocketFactory.getDefault();
-            SSLSocket socket = (SSLSocket) factory.createSocket(
-                    mRawSocket, DOT_HOST, DOT_PORT, true);
-            socket.setSoTimeout(DOT_READ_TIMEOUT_MS);
-
-            // Layering over the connected IP socket keeps certificate checks and
-            // SNI bound to the DoT host name (1.1.1.1 is only the transport).
-            SSLParameters params = socket.getSSLParameters();
-            params.setEndpointIdentificationAlgorithm("HTTPS");
-            socket.setSSLParameters(params);
-            socket.startHandshake();
-
-            mSocket = socket;
-            mIn = socket.getInputStream();
-            mOut = socket.getOutputStream();
+            throw lastErr != null ? lastErr : new IOException("All DoT servers unreachable");
         }
 
         @Override
@@ -917,14 +983,14 @@ public class BeeVpnService extends VpnService {
                     ? "Exit region: Auto (fastest available)"
                     : "Exit region: " + startRegion);
             if (mUseFastProtocols) {
-                LogManager.log("CORE", "Protocol profile: Fast (OSSH + TLS-OSSH, server tactics disabled)");
+                LogManager.log("CORE", "Protocol profile: Fast (QUIC-OSSH + TLS-OSSH + OSSH, tactics disabled)");
             }
             updateNotification("BeeVPN Connecting", "Connecting to Psiphon network...");
             broadcastStatus(false, true, mLastStatusMsg);
 
             armConnectWatchdog();
 
-            mPsiphonTunnel = PsiphonTunnel.newPsiphonTunnel(new PsiphonTunnel.HostService() {
+            final PsiphonTunnel tunnel = PsiphonTunnel.newPsiphonTunnel(new PsiphonTunnel.HostService() {
                 @Override
                 public Context getContext() {
                     return BeeVpnService.this;
@@ -939,13 +1005,20 @@ public class BeeVpnService extends VpnService {
                         config.put("SponsorId", "67DDC3614847FCEA");
                         config.put("DataRootDirectory", getFilesDir().getAbsolutePath());
                         config.put("TunnelWholeDevice", 1);
-                        config.put("TunnelPoolSize", 2);
-                        config.put("EstablishTunnelTimeoutSeconds", 20);
+                        // Stop dialing immediately once the fastest tunnel is up; widen parallel
+                        // candidate racing and increase SSH flow-control window for throughput.
+                        config.put("TunnelPoolSize", 1);
+                        config.put("ConnectionWorkerPoolSize", 16);
+                        config.put("StaggerConnectionWorkersPeriod", "50ms");
+                        config.put("ReplayCandidateCount", 15);
+                        config.put("EstablishTunnelTimeoutSeconds", 12);
+                        config.put("SSHChannelWindowSize", 4194304);
                         SharedPreferences connPrefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
                         String egressRegion = connPrefs.getString(PREF_EGRESS_REGION, "");
                         config.put("EgressRegion", egressRegion == null ? "" : egressRegion);
                         if (mUseFastProtocols) {
-                            config.put("LimitTunnelProtocols", new JSONArray().put("OSSH").put("TLS-OSSH"));
+                            config.put("LimitTunnelProtocols",
+                                    new JSONArray().put("QUIC-OSSH").put("TLS-OSSH").put("OSSH"));
                             // Tactics can re-enable WebRTC inproxies and override the limit above.
                             config.put("DisableTactics", true);
                         }
@@ -1111,6 +1184,7 @@ public class BeeVpnService extends VpnService {
                         mConnectTimeoutRunnable = null;
                     }
                     mLastStatusMsg = "Psiphon Connected";
+                    markServerStoreSeeded();
                     LogManager.log("STATUS", "CONNECTED! Encrypted tunnel online.");
                     updateNotification("BeeVPN Connected", "Connected via Psiphon Network");
                     checkAndEstablishPsiphonVpn();
@@ -1159,11 +1233,30 @@ public class BeeVpnService extends VpnService {
                 }
             });
 
-            mPsiphonTunnel.setVpnMode(true);
-            String servers = loadEmbeddedServers();
-            LogManager.log("INIT", "Loaded 405 embedded servers. Launching tunnel thread...");
-            mPsiphonTunnel.startTunneling(servers);
+            mPsiphonTunnel = tunnel;
+            tunnel.setVpnMode(true);
+            final boolean needSeed = !isServerStoreSeeded();
             startStatsTicker();
+            // Load 1.1 MB embedded server list & start core off the main UI thread; skip
+            // re-seeding BoltDB once populated for this version (cuts connect latency ~2x).
+            new Thread(() -> {
+                if (mShouldStop || mPsiphonTunnel != tunnel) return;
+                try {
+                    String servers = needSeed ? loadEmbeddedServers() : "";
+                    if (mShouldStop || mPsiphonTunnel != tunnel) return;
+                    LogManager.log("INIT", needSeed
+                            ? "Seeding 405 embedded servers. Launching tunnel thread..."
+                            : "Using cached server datastore. Launching tunnel thread...");
+                    tunnel.startTunneling(servers);
+                } catch (Exception e) {
+                    if (!mShouldStop) {
+                        LogManager.log("ERROR", "Psiphon startup exception: " + e.getMessage());
+                        mHandler.post(() -> {
+                            if (!mShouldStop) startCloudflareDnsMode();
+                        });
+                    }
+                }
+            }, "BeeVpn-CoreStart").start();
 
         } catch (Exception e) {
             LogManager.log("ERROR", "Psiphon startup exception: " + e.getMessage());
@@ -1172,12 +1265,52 @@ public class BeeVpnService extends VpnService {
         }
     }
 
+    private boolean isServerStoreSeeded() {
+        int ver = getInstalledVersionCode();
+        if (ver <= 0) return false;
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        return prefs.getInt(PREF_SEEDED_VERSION, 0) == ver && hasPopulatedBoltDb(getFilesDir());
+    }
+
+    private void markServerStoreSeeded() {
+        int ver = getInstalledVersionCode();
+        if (ver > 0) {
+            getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+                    .putInt(PREF_SEEDED_VERSION, ver)
+                    .apply();
+        }
+    }
+
+    private int getInstalledVersionCode() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    private static boolean hasPopulatedBoltDb(java.io.File dir) {
+        if (dir == null || !dir.isDirectory()) return false;
+        java.io.File[] entries = dir.listFiles();
+        if (entries == null) return false;
+        for (java.io.File f : entries) {
+            if (f.isFile() && "psiphon.boltdb".equals(f.getName()) && f.length() > 32768) {
+                return true;
+            }
+            if (f.isDirectory() && hasPopulatedBoltDb(f)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void armConnectWatchdog() {
         if (mConnectTimeoutRunnable != null) {
             mHandler.removeCallbacks(mConnectTimeoutRunnable);
         }
         mConnectTimeoutRunnable = this::onConnectTimeout;
-        mHandler.postDelayed(mConnectTimeoutRunnable, CONNECT_TIMEOUT_MS);
+        long timeoutMs = mUseFastProtocols ? FAST_CONNECT_TIMEOUT_MS : COMPAT_CONNECT_TIMEOUT_MS;
+        mHandler.postDelayed(mConnectTimeoutRunnable, timeoutMs);
     }
 
     private void onConnectTimeout() {
@@ -1191,6 +1324,9 @@ public class BeeVpnService extends VpnService {
             return;
         }
 
+        // If a fast reconnect without re-seeding stalled, re-seed embedded servers next attempt.
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().remove(PREF_SEEDED_VERSION).apply();
+
         // A bridge already exists, or we are already recovering: never demote
         // the protocol profile here, just escalate the recovery.
         if (mRecoveryAttempts > 0 || mVpnInterface != null) {
@@ -1203,7 +1339,7 @@ public class BeeVpnService extends VpnService {
             mUseFastProtocols = false;
             mPendingNotice = "Compatible profile in use (fast profile unavailable)";
             LogManager.log("WARN", "Fast profile did not establish in "
-                    + (CONNECT_TIMEOUT_MS / 1000) + "s; retrying once with Compatible protocols.");
+                    + (FAST_CONNECT_TIMEOUT_MS / 1000) + "s; retrying once with Compatible protocols.");
             restartPsiphonInPlace("fast profile timeout");
             return;
         }
@@ -1335,7 +1471,7 @@ public class BeeVpnService extends VpnService {
         if (mVpnInterface != null) return;
 
         try {
-            LogManager.log("VPN", "Establishing TUN interface (10.0.0.1/24) for tun2socks (MTU: 1400)...");
+            LogManager.log("VPN", "Establishing TUN interface (10.0.0.1/24) for tun2socks (MTU: 1500)...");
             Builder builder = new Builder();
             builder.setSession("BeeVPN Psiphon Tunnel");
             builder.addAddress("10.0.0.1", 24);
@@ -1354,7 +1490,7 @@ public class BeeVpnService extends VpnService {
                 mHandler.post(BeeVpnService.this::stopVpn);
                 return;
             }
-            builder.setMtu(1400);
+            builder.setMtu(1500);
 
             mVpnInterface = builder.establish();
             if (mVpnInterface == null) {
@@ -1378,7 +1514,7 @@ public class BeeVpnService extends VpnService {
                     LogManager.log("TUN2S", "Starting tun2socks bridge to 127.0.0.1:" + socksPort);
                     Tun2SocksJniLoader.runTun2Socks(
                             mVpnInterface.detachFd(),
-                            1400,
+                            1500,
                             "10.0.0.2",
                             "255.255.255.0",
                             null,

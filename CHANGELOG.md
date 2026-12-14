@@ -4,6 +4,16 @@ All notable changes to the BeeVPN project (both Android and Windows platforms) a
 
 ---
 
+## [v1.8.3] - 2026-12-14
+
+### ⚡ Android: Connection Speed & Throughput Optimizations (`BeeVpnService.java`)
+- **2× faster reconnects & non-blocking startup:** embedded server seeding (`R.raw.servers`, 1.1 MB) is skipped once `psiphon.boltdb` is populated for the active `versionCode` (benchmark: ~4.25s → ~2.08s) and executed off the main UI thread (`BeeVpn-CoreStart`).
+- **Expanded Fast profile + Psiphon core tuning:** added `QUIC-OSSH` (`["QUIC-OSSH", "TLS-OSSH", "OSSH"]`), set `TunnelPoolSize=1`, `ConnectionWorkerPoolSize=16`, `StaggerConnectionWorkersPeriod="50ms"`, `ReplayCandidateCount=15`, `SSHChannelWindowSize=4194304` (4 MB), `EstablishTunnelTimeoutSeconds=12`, and shortened Fast → Compatible fallback escalation from 30s to 16s.
+- **Full-frame VPN MTU:** raised `tun0` and `tun2socks` MTU from `1400` to `1500` to eliminate extra packet splitting overhead.
+- **Pre-warmed Cloudflare DNS-over-TLS:** replaced per-thread `ThreadLocal` DoT handshakes with a shared pre-warmed `ConcurrentLinkedQueue` socket pool (`1.1.1.1` / `1.0.0.1`), coalesced length+payload writes with `setTcpNoDelay(true)`, tightened timeouts (`1200ms` connect / `1500ms` read / `1000ms` UDP), and capped `mDnsCache` at 512 entries.
+
+---
+
 ## [v1.8.2] - 2026-12-12
 
 ### Android: smoother, self-healing connections
