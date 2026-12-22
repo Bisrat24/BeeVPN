@@ -90,6 +90,10 @@ public class BeeVpnService extends VpnService {
     // Snapshot of the latest status, consumed by the home widget and the
     // settings "copy connection summary" action.
     public static final String PREF_SNAPSHOT = "beevpn_snapshot";
+    public static final int PROFILE_COMPATIBLE = 0;
+    public static final int PROFILE_FAST = 1;
+    public static final int PROFILE_STEALTH = 2;
+    public static final String PREF_PROTOCOL_PROFILE = "protocol_profile";
     public static final String SNAP_CONNECTED = "connected";
     public static final String SNAP_CONNECTING = "connecting";
     public static final String SNAP_DURATION = "duration";
@@ -143,8 +147,8 @@ public class BeeVpnService extends VpnService {
     // Guards the one-time Fast -> Compatible retry on connection timeout.
     private boolean mCompatibilityFallbackUsed = false;
     // Per-attempt protocol choice: the fallback must never rewrite the user's
-    // saved Fast profile.
-    private boolean mUseFastProtocols = true;
+    // saved profile.
+    private int mProtocolProfile = PROFILE_FAST;
     private String mPendingNotice = null;
     private boolean mRestarting = false;
     private volatile boolean mWaitingForNetwork = false;
@@ -225,6 +229,22 @@ public class BeeVpnService extends VpnService {
 
     public static int getPhase() {
         return sPhase;
+    }
+
+    /** Reads the profile, migrating the old Fast/Compatible boolean once. */
+    public static int readProtocolProfile(SharedPreferences prefs) {
+        if (prefs.contains(PREF_PROTOCOL_PROFILE)) {
+            int profile = prefs.getInt(PREF_PROTOCOL_PROFILE, PROFILE_FAST);
+            return profile >= PROFILE_COMPATIBLE && profile <= PROFILE_STEALTH
+                    ? profile : PROFILE_FAST;
+        }
+        int profile = prefs.getBoolean(PREF_FAST_PROTOCOLS, true)
+                ? PROFILE_FAST : PROFILE_COMPATIBLE;
+        prefs.edit()
+                .putInt(PREF_PROTOCOL_PROFILE, profile)
+                .remove(PREF_FAST_PROTOCOLS)
+                .apply();
+        return profile;
     }
 
     // Callback invoked directly from native tun2socks code
@@ -348,7 +368,7 @@ public class BeeVpnService extends VpnService {
         if (!mRestarting) {
             // Fresh, user-originated attempt: clear every per-attempt recovery
             // decision so a previous failure never leaks into this connection.
-            mUseFastProtocols = prefs.getBoolean(PREF_FAST_PROTOCOLS, true);
+            mProtocolProfile = readProtocolProfile(prefs);
             mCompatibilityFallbackUsed = false;
             mRecoveryAttempts = 0;
             mConsecutiveProbeFailures = 0;
@@ -984,8 +1004,12 @@ public class BeeVpnService extends VpnService {
             LogManager.log("CORE", startRegion == null || startRegion.isEmpty()
                     ? "Exit region: Auto (fastest available)"
                     : "Exit region: " + startRegion);
-            if (mUseFastProtocols) {
+            if (mProtocolProfile == PROFILE_FAST) {
                 LogManager.log("CORE", "Protocol profile: Fast (QUIC-OSSH + TLS-OSSH + OSSH, tactics disabled)");
+            } else if (mProtocolProfile == PROFILE_STEALTH) {
+                LogManager.log("CORE", "Protocol profile: Stealth (fronted MEEK + TLS-OSSH, modern TLS, tactics on)");
+            } else {
+                LogManager.log("CORE", "Protocol profile: Compatible (all protocols, tactics on)");
             }
             updateNotification("BeeVPN Connecting", "Connecting to Psiphon network...");
             broadcastStatus(false, true, mLastStatusMsg);
@@ -1015,16 +1039,29 @@ public class BeeVpnService extends VpnService {
                         config.put("ReplayCandidateCount", 15);
                         // Give Fast mode 20s per dial cycle; in Compatible mode (0), let
                         // Psiphon keep dialing continuously without timing out internally.
-                        config.put("EstablishTunnelTimeoutSeconds", mUseFastProtocols ? 20 : 0);
+                        config.put("EstablishTunnelTimeoutSeconds", mProtocolProfile == PROFILE_FAST ? 20 : 0);
                         config.put("SSHChannelWindowSize", 4194304);
                         SharedPreferences connPrefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
                         String egressRegion = connPrefs.getString(PREF_EGRESS_REGION, "");
                         config.put("EgressRegion", egressRegion == null ? "" : egressRegion);
-                        if (mUseFastProtocols) {
+                        if (mProtocolProfile == PROFILE_FAST) {
                             config.put("LimitTunnelProtocols",
                                     new JSONArray().put("QUIC-OSSH").put("TLS-OSSH").put("OSSH"));
                             // Tactics can re-enable WebRTC inproxies and override the limit above.
                             config.put("DisableTactics", true);
+                        } else if (mProtocolProfile == PROFILE_STEALTH) {
+                            // Start on fronted/inproxy-friendly paths; tactics refine per network.
+                            config.put("LimitTunnelProtocols", new JSONArray()
+                                    .put("FRONTED-MEEK-OSSH")
+                                    .put("FRONTED-MEEK-HTTP-OSSH")
+                                    .put("FRONTED-MEEK-QUIC-OSSH")
+                                    .put("TLS-OSSH"));
+                            config.put("LimitTLSProfiles", new JSONArray()
+                                    .put("Chrome-131")
+                                    .put("Chrome-133")
+                                    .put("Chrome-138")
+                                    .put("Safari-16")
+                                    .put("Firefox-148"));
                         }
                         config.put("EmitDiagnosticNotices", true);
                         config.put("EmitDiagnosticNetworkParameters", true);
@@ -1032,8 +1069,17 @@ public class BeeVpnService extends VpnService {
                         config.put("NetworkLatencyMultiplierLambda", 0.05);
 
                         // Official Psiphon verified server pools and cryptographic keys
-                        config.put("RemoteServerListURLs", new JSONArray("[{\"URL\": \"aHR0cHM6Ly9zMy5hbWF6b25hd3MuY29tL3BzaXBob24vd2ViL2lvaHEtd2FhNC1xNGR0L3NlcnZlcl9saXN0X2NvbXByZXNzZWQ=\", \"OnlyAfterAttempts\": 0, \"SkipVerify\": false}, {\"URL\": \"aHR0cHM6Ly93d3cuY29ycG9yYXRlaGlyZXByZXNzdGguY29tL3dlYi9pb2hxLXdhYTQtcTRkdC9zZXJ2ZXJfbGlzdF9jb21wcmVzc2Vk\", \"OnlyAfterAttempts\": 2, \"SkipVerify\": true}, {\"URL\": \"aHR0cHM6Ly93d3cuYnJhbmRpbmd1c2FnYW1lcmVwLmNvbS93ZWIvaW9ocS13YWE0LXE0ZHQvc2VydmVyX2xpc3RfY29tcHJlc3NlZA==\", \"OnlyAfterAttempts\": 2, \"SkipVerify\": true}, {\"URL\": \"aHR0cHM6Ly93d3cuaGVyYm14ZGlpbmNvcnBvcmF0ZWQuY29tL3dlYi9pb2hxLXdhYTQtcTRkdC9zZXJ2ZXJfbGlzdF9jb21wcmVzc2Vk\", \"OnlyAfterAttempts\": 2, \"SkipVerify\": true}]"));
-                        config.put("ObfuscatedServerListRootURLs", new JSONArray("[{\"URL\": \"aHR0cHM6Ly9zMy5hbWF6b25hd3MuY29tL3BzaXBob24vd2ViL2lvaHEtd2FhNC1xNGR0L29zbA==\", \"OnlyAfterAttempts\": 0, \"SkipVerify\": false}, {\"URL\": \"aHR0cHM6Ly93d3cuY29ycG9yYXRlaGlyZXByZXNzdGguY29tL3dlYi9pb2hxLXdhYTQtcTRkdC9vc2w=\", \"OnlyAfterAttempts\": 2, \"SkipVerify\": true}, {\"URL\": \"aHR0cHM6Ly93d3cuYnJhbmRpbmd1c2FnYW1lcmVwLmNvbS93ZWIvaW9ocS13YWE0LXE0ZHQvb3Ns\", \"OnlyAfterAttempts\": 2, \"SkipVerify\": true}, {\"URL\": \"aHR0cHM6Ly93d3cuaGVyYm14ZGlpbmNvcnBvcmF0ZWQuY29tL3dlYi9pb2hxLXdhYTQtcTRkdC9vc2w=\", \"OnlyAfterAttempts\": 2, \"SkipVerify\": true}]"));
+                        JSONArray remoteServerListURLs = new JSONArray("[{\"URL\": \"aHR0cHM6Ly9zMy5hbWF6b25hd3MuY29tL3BzaXBob24vd2ViL2lvaHEtd2FhNC1xNGR0L3NlcnZlcl9saXN0X2NvbXByZXNzZWQ=\", \"OnlyAfterAttempts\": 0, \"SkipVerify\": false}, {\"URL\": \"aHR0cHM6Ly93d3cuY29ycG9yYXRlaGlyZXByZXNzdGguY29tL3dlYi9pb2hxLXdhYTQtcTRkdC9zZXJ2ZXJfbGlzdF9jb21wcmVzc2Vk\", \"OnlyAfterAttempts\": 2, \"SkipVerify\": true}, {\"URL\": \"aHR0cHM6Ly93d3cuYnJhbmRpbmd1c2FnYW1lcmVwLmNvbS93ZWIvaW9ocS13YWE0LXE0ZHQvc2VydmVyX2xpc3RfY29tcHJlc3NlZA==\", \"OnlyAfterAttempts\": 2, \"SkipVerify\": true}, {\"URL\": \"aHR0cHM6Ly93d3cuaGVyYm14ZGlpbmNvcnBvcmF0ZWQuY29tL3dlYi9pb2hxLXdhYTQtcTRkdC9zZXJ2ZXJfbGlzdF9jb21wcmVzc2Vk\", \"OnlyAfterAttempts\": 2, \"SkipVerify\": true}]");
+                        JSONArray obfuscatedServerListRootURLs = new JSONArray("[{\"URL\": \"aHR0cHM6Ly9zMy5hbWF6b25hd3MuY29tL3BzaXBob24vd2ViL2lvaHEtd2FhNC1xNGR0L29zbA==\", \"OnlyAfterAttempts\": 0, \"SkipVerify\": false}, {\"URL\": \"aHR0cHM6Ly93d3cuY29ycG9yYXRlaGlyZXByZXNzdGguY29tL3dlYi9pb2hxLXdhYTQtcTRkdC9vc2w=\", \"OnlyAfterAttempts\": 2, \"SkipVerify\": true}, {\"URL\": \"aHR0cHM6Ly93d3cuYnJhbmRpbmd1c2FnYW1lcmVwLmNvbS93ZWIvaW9ocS13YWE0LXE0ZHQvb3Ns\", \"OnlyAfterAttempts\": 2, \"SkipVerify\": true}, {\"URL\": \"aHR0cHM6Ly93d3cuaGVyYm14ZGlpbmNvcnBvcmF0ZWQuY29tL3dlYi9pb2hxLXdhYTQtcTRkdC9vc2w=\", \"OnlyAfterAttempts\": 2, \"SkipVerify\": true}]");
+                        if (mProtocolProfile == PROFILE_STEALTH) {
+                            // Drop conspicuous third-party mirrors; keep only the S3 bootstrap URL.
+                            remoteServerListURLs = new JSONArray()
+                                    .put(remoteServerListURLs.getJSONObject(0));
+                            obfuscatedServerListRootURLs = new JSONArray()
+                                    .put(obfuscatedServerListRootURLs.getJSONObject(0));
+                        }
+                        config.put("RemoteServerListURLs", remoteServerListURLs);
+                        config.put("ObfuscatedServerListRootURLs", obfuscatedServerListRootURLs);
                         config.put("RemoteServerListSignaturePublicKey", "MIICIDANBgkqhkiG9w0BAQEFAAOCAg0AMIICCAKCAgEAt7Ls+/39r+T6zNW7GiVpJfzq/xvL9SBH5rIFnk0RXYEYavax3WS6HOD35eTAqn8AniOwiH+DOkvgSKF2caqk/y1dfq47Pdymtwzp9ikpB1C5OfAysXzBiwVJlCdajBKvBZDerV1cMvRzCKvKwRmvDmHgphQQ7WfXIGbRbmmk6opMBh3roE42KcotLFtqp0RRwLtcBRNtCdsrVsjiI1Lqz/lH+T61sGjSjQ3CHMuZYSQJZo/KrvzgQXpkaCTdbObxHqb6/+i1qaVOfEsvjoiyzTxJADvSytVtcTjijhPEV6XskJVHE1Zgl+7rATr/pDQkw6DPCNBS1+Y6fy7GstZALQXwEDN/qhQI9kWkHijT8ns+i1vGg00Mk/6J75arLhqcodWsdeG/M/moWgqQAnlZAGVtJI1OgeF5fsPpXu4kctOfuZlGjVZXQNW34aOzm8r8S0eVZitPlbhcPiR4gT/aSMz/wd8lZlzZYsje/Jr8u/YtlwjjreZrGRmG8KMOzukV3lLmMppXFMvl4bxv6YFEmIuTsOhbLTwFgh7KYNjodLj/LsqRVfwz31PgWQFTEPICV7GCvgVlPRxnofqKSjgTWI4mxDhBpVcATvaoBl1L/6WLbFvBsoAUBItWwctO2xalKxF5szhGm8lccoc5MZr8kfE0uxMgsxz4er68iCID+rsCAQM=");
                         config.put("ServerEntrySignaturePublicKey", "sHuUVTWaRyh5pZwy4UguSgkwmBe0EHtJJkoF5WrxmvA=");
                         config.put("ExchangeObfuscationKey", "DpXzloJk1Hw6aSzmKKky0xcahsEHubch81Mi6K0XMlU=");
@@ -1094,7 +1140,10 @@ public class BeeVpnService extends VpnService {
                             String r = d.optString("region", "Global");
                             String p = d.optString("protocol", "OSSH");
                             String sni = d.optString("tlsOSSHSNIServerName", "");
-                            LogManager.log("ACTIVE", "Connected to " + r + " server via " + p + (!sni.isEmpty() ? " (" + sni + ")" : ""));
+                            String tls = d.optString("TLSProfile", "");
+                            LogManager.log("ACTIVE", "Connected to " + r + " server via " + p
+                                    + (!tls.isEmpty() ? " [" + tls + "]" : "")
+                                    + (!sni.isEmpty() ? " (" + sni + ")" : ""));
                         } else if ("ActiveTunnel".equals(noticeType) || "Tunnels".equals(noticeType)) {
                             LogManager.log("STATUS", "Encrypted tunnel online and routing traffic.");
                         } else if ("CandidateServers".equals(noticeType)) {
@@ -1317,7 +1366,7 @@ public class BeeVpnService extends VpnService {
             mHandler.removeCallbacks(mConnectTimeoutRunnable);
         }
         mConnectTimeoutRunnable = this::onConnectTimeout;
-        long timeoutMs = mUseFastProtocols ? FAST_CONNECT_TIMEOUT_MS : COMPAT_CONNECT_TIMEOUT_MS;
+        long timeoutMs = mProtocolProfile == PROFILE_FAST ? FAST_CONNECT_TIMEOUT_MS : COMPAT_CONNECT_TIMEOUT_MS;
         mHandler.postDelayed(mConnectTimeoutRunnable, timeoutMs);
     }
 
@@ -1342,9 +1391,9 @@ public class BeeVpnService extends VpnService {
             return;
         }
 
-        if (mUseFastProtocols && !mCompatibilityFallbackUsed) {
+        if (mProtocolProfile == PROFILE_FAST && !mCompatibilityFallbackUsed) {
             mCompatibilityFallbackUsed = true;
-            mUseFastProtocols = false;
+            mProtocolProfile = PROFILE_COMPATIBLE;
             mPendingNotice = "Compatible profile in use (slow/filtered network)";
             LogManager.log("WARN", "Fast profile did not establish in "
                     + (FAST_CONNECT_TIMEOUT_MS / 1000) + "s; retrying with Compatible protocols.");

@@ -62,7 +62,7 @@
     <string name="menu_open">Open navigation menu</string>
     <string name="drawer_updates">CHECK UPDATES</string>
     <string name="update_badge_new">NEW</string>
-    <string name="protocol_hint">Fast uses QUIC-OSSH, TLS-OSSH, and OSSH; Compatible enables all fallback protocols.</string>
+    <string name="protocol_hint">Fast uses QUIC-OSSH, TLS-OSSH, and OSSH; Compatible enables all fallback protocols; Stealth favors fronted MEEK/inproxy paths and modern TLS profiles over speed.</string>
     <string name="updates_title">APP UPDATES (GITHUB)</string>
     <string name="updates_check">CHECK FOR UPDATES</string>
     <string name="updates_subtitle_default">Releases from github.com/Bisrat24/BeeVPN</string>

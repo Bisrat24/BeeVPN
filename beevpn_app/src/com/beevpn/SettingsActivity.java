@@ -62,7 +62,6 @@ public class SettingsActivity extends Activity {
     public static final String KEY_ROUTING_MODE = "app_routing_mode";
     public static final String KEY_SELECTED_PACKAGES = "selected_packages";
     private static final String KEY_REGION = "egress_region";
-    private static final String KEY_FAST_PROTOCOLS = "fast_protocols";
     private static final String KEY_AUTO_RECONNECT = "auto_reconnect";
     private static final String KEY_RESTORE_ON_BOOT = "restore_on_boot";
     private static final String REGION_AUTO = "Auto (Fastest)";
@@ -247,26 +246,32 @@ public class SettingsActivity extends Activity {
 
         SharedPreferences prefs = getSharedPreferences(PREF_NAME, MODE_PRIVATE);
         mSelectedRegion = prefs.getString(KEY_REGION, "");
-        boolean fast = prefs.getBoolean(KEY_FAST_PROTOCOLS, true);
+        int profile = BeeVpnService.readProtocolProfile(prefs);
 
         String[] profiles = new String[]{
                 "Compatible (all protocols)",
-                "Fast (OSSH + TLS)"
+                "Fast (OSSH + TLS)",
+                "Stealth (corporate)"
         };
         ArrayAdapter<String> profileAdapter = new ArrayAdapter<>(this, R.layout.spinner_item, profiles);
         profileAdapter.setDropDownViewResource(R.layout.spinner_dropdown_item);
         mSpinnerProtocol.setAdapter(profileAdapter);
-        mSpinnerProtocol.setSelection(fast ? 1 : 0, false);
+        mSpinnerProtocol.setSelection(profile, false);
         mSpinnerProtocol.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
             public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-                boolean fastProfile = position == 1;
                 getSharedPreferences(PREF_NAME, MODE_PRIVATE).edit()
-                        .putBoolean(KEY_FAST_PROTOCOLS, fastProfile).apply();
-                LogManager.log("UI", fastProfile
-                        ? "Protocol profile: Fast (OSSH + TLS-OSSH)"
-                        : "Protocol profile: Compatible (all protocols)");
-                if (fastProfile) {
+                        .putInt(BeeVpnService.PREF_PROTOCOL_PROFILE, position).apply();
+                String profileName;
+                if (position == BeeVpnService.PROFILE_STEALTH) {
+                    profileName = "Stealth (fronted MEEK + TLS-OSSH, modern TLS, mirrors off)";
+                } else if (position == BeeVpnService.PROFILE_FAST) {
+                    profileName = "Fast (OSSH + TLS-OSSH)";
+                } else {
+                    profileName = "Compatible (all protocols)";
+                }
+                LogManager.log("UI", "Protocol profile: " + profileName);
+                if (position == BeeVpnService.PROFILE_FAST) {
                     Toast.makeText(SettingsActivity.this, "Fast mode can fail on heavily filtered networks",
                             Toast.LENGTH_LONG).show();
                 }
@@ -821,8 +826,10 @@ public class SettingsActivity extends Activity {
         sb.append("Mode: ").append(mode == BeeVpnService.MODE_PSIPHON ? "Psiphon" : "DNS only").append('\n');
         String region = prefs.getString(KEY_REGION, "");
         sb.append("Region: ").append(region == null || region.isEmpty() ? "Auto (fastest)" : region).append('\n');
-        sb.append("Profile: ").append(prefs.getBoolean(KEY_FAST_PROTOCOLS, true)
-                ? "Fast (OSSH+TLS)" : "Compatible").append('\n');
+        int profile = BeeVpnService.readProtocolProfile(prefs);
+        sb.append("Profile: ").append(profile == BeeVpnService.PROFILE_STEALTH
+                ? "Stealth (corporate)"
+                : profile == BeeVpnService.PROFILE_FAST ? "Fast (OSSH+TLS)" : "Compatible").append('\n');
         if (mTvAppRoutingSub != null) sb.append("Routing: ").append(mTvAppRoutingSub.getText()).append('\n');
         boolean connected = snap.getBoolean(BeeVpnService.SNAP_CONNECTED, false);
         boolean connecting = snap.getBoolean(BeeVpnService.SNAP_CONNECTING, false);

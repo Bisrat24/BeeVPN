@@ -4,6 +4,17 @@ All notable changes to the BeeVPN project (both Android and Windows platforms) a
 
 ---
 
+## [v1.8.5] - 2026-12-22
+
+### 🛡️ Android: Stealth (Corporate) Protocol Profile (`BeeVpnService.java`, `SettingsActivity.java`)
+- **Stealth profile:** added a third protocol profile alongside Compatible and Fast. It leaves Psiphon tactics enabled for fronting/inproxy/broker settings, seeds `LimitTunnelProtocols` with `FRONTED-MEEK-OSSH`, `FRONTED-MEEK-HTTP-OSSH`, `FRONTED-MEEK-QUIC-OSSH`, and `TLS-OSSH`, restricts `LimitTLSProfiles` to `Chrome-131`, `Chrome-133`, `Chrome-138`, `Safari-16`, and `Firefox-148`, and uses `EstablishTunnelTimeoutSeconds=0` with persistent retries and no app-level fallback to Compatible.
+- **Quieter bootstrap mirrors:** in Stealth, `RemoteServerListURLs` and `ObfuscatedServerListRootURLs` keep only the S3 entry, dropping the three third-party mirror hostnames.
+- **Preference migration:** replaced the `fast_protocols` boolean with `protocol_profile` int (Compatible=`0`, Fast=`1`, Stealth=`2`), migrating existing installs once on read; the Settings spinner and "copy connection summary" show Stealth.
+- **Diagnostics:** `ConnectedServer` log lines now include the negotiated `TLSProfile` alongside protocol and SNI.
+- **Notes:** Android only; Windows remains v1.7.6. Psiphon tactics may refine protocol selection per network; Stealth can be slower and keeps retrying if fronted/inproxy paths are blocked. It does not hide the app or an active `VpnService` from MDM/managed-device telemetry.
+
+---
+
 ## [v1.8.4] - 2026-12-14
 
 ### 🔄 Android: Persistent Retry & Slow-Network Resilience (`BeeVpnService.java`)

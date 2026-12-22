@@ -4,9 +4,16 @@
 
 Designed for speed, resilience against deep-packet inspection (DPI), and modern user ergonomics, BeeVPN provides both full-device tunneling and granular split-tunnel application routing.
 
-> **Current release: v1.8.4 (Android) / v1.7.6 (Windows)** — see [What's new in v1.8.4](#-whats-new-in-v184) and the [CHANGELOG](CHANGELOG.md).
+> **Current release: v1.8.5 (Android) / v1.7.6 (Windows)** — see [What's new in v1.8.5](#-whats-new-in-v185) and the [CHANGELOG](CHANGELOG.md).
 
-## 🆕 What's new in v1.8.4
+## 🆕 What's new in v1.8.5
+
+- **Stealth (corporate) protocol profile (Android):** a third profile in Settings keeps Psiphon server tactics enabled for fronting/inproxy/broker settings, starts on `FRONTED-MEEK-OSSH`, `FRONTED-MEEK-HTTP-OSSH`, `FRONTED-MEEK-QUIC-OSSH`, and `TLS-OSSH`, and restricts TLS to modern `Chrome-131/133/138`, `Safari-16`, and `Firefox-148` profiles. It never applies the app-level Fast→Compatible fallback and retries persistently until manually stopped.
+- **Quieter bootstrap:** in Stealth mode, remote and obfuscated server-list configs keep only the S3 URL and drop the three third-party mirror hostnames.
+- **Profile preference & diagnostics:** `fast_protocols` is replaced by `protocol_profile` (Compatible / Fast / Stealth) with one-time migration; Settings and the copied connection summary show Stealth, and `ConnectedServer` logs include the negotiated `TLSProfile`.
+- **Scope:** Stealth reduces network-level tells; it cannot hide BeeVPN from corporate MDM/endpoint management, and fronted/inproxy paths may still be blocked or slow on a given network.
+
+### What's new in v1.8.4
 
 - **Persistent retry until manual stop (Android):** slow or high-latency networks never cause BeeVPN to stop trying automatically. After Fast profile (`22s`) escalates to Compatible mode, `EstablishTunnelTimeoutSeconds=0` and unbounded backoff retries (`2s`–`15s` cap) keep dialing until connected or manually stopped.
 - **Slow-network health probe protection:** extended SOCKS latency probe timeout (`3s → 6s`), suppressed probe failures whenever download bytes are actively flowing, and raised silent-probe teardown threshold (`2 → 4` failures) so slow links are never prematurely dropped.
